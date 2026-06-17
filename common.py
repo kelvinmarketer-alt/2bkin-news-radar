@@ -43,9 +43,45 @@ def http(url, data=None, headers=None, timeout=70):
     except Exception as e:
         return 0, str(e)
 
+def http_bytes(url, timeout=40):
+    req = urllib.request.Request(url, headers={"User-Agent": UA})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout, context=CTX) as r:
+            return r.status, r.read(), r.headers.get("Content-Type","")
+    except Exception as e:
+        return 0, b"", str(e)
+
 def strip_html(s):
     s = re.sub(r"<[^>]+>", " ", s or "")
     return re.sub(r"\s+", " ", html.unescape(s)).strip()
+
+MEDIA_NS = "http://search.yahoo.com/mrss/"
+
+def extract_image(it, raw_html_fields):
+    """Lấy URL ảnh đại diện từ 1 item RSS/Atom."""
+    # media:content / media:thumbnail
+    for tag in (f"{{{MEDIA_NS}}}content", f"{{{MEDIA_NS}}}thumbnail"):
+        el = it.find(tag)
+        if el is not None and el.get("url"):
+            return el.get("url")
+    # enclosure type image
+    enc = it.find("enclosure")
+    if enc is not None and "image" in (enc.get("type","")) and enc.get("url"):
+        return enc.get("url")
+    # <img src> đầu tiên trong content/description
+    m = re.search(r'<img[^>]+src=["\']([^"\']+)["\']', raw_html_fields or "", re.I)
+    if m: return m.group(1)
+    return ""
+
+def og_image(url):
+    """Fallback: lấy og:image từ trang bài gốc."""
+    code, raw = http(url, timeout=25)
+    if code != 200: return ""
+    for pat in (r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)',
+                r'<meta[^>]+name=["\']twitter:image["\'][^>]+content=["\']([^"\']+)'):
+        m = re.search(pat, raw, re.I)
+        if m: return html.unescape(m.group(1))
+    return ""
 
 # ---------- state ----------
 def load_json(p, default):
@@ -84,9 +120,12 @@ def feed_items(url):
                 from datetime import datetime
                 ts = datetime.fromisoformat(date.replace("Z","+00:00")).timestamp()
             except Exception: ts = 0
+        raw_html = (it.findtext("content:encoded","",ns) or "") + (it.findtext("description","") or "")
+        image = extract_image(it, raw_html)
         item_id = hashlib.md5((guid or link or title).encode()).hexdigest()[:12]
         if title and link:
-            out.append({"id":item_id, "title":title, "link":link, "summary":summ[:2500], "ts":ts})
+            out.append({"id":item_id, "title":title, "link":link, "summary":summ[:2500],
+                        "ts":ts, "image":image})
     return out
 
 # ---------- GPT rewrite ----------
@@ -127,11 +166,23 @@ def gpt_rewrite(source_title, source_link, source_body, category_name, flow):
         art["meta_title"] = art["meta_title"][:60].rsplit(" ",1)[0]
     return art
 
-def build_content(art):
+def build_content(art, image="", source_name="", source_link=""):
     faq = art.get("faq", [])
     ld = {"@context":"https://schema.org","@type":"FAQPage","mainEntity":[
         {"@type":"Question","name":f.get("q",""),"acceptedAnswer":{"@type":"Answer","text":f.get("a","")}} for f in faq]}
-    return art["content_html"] + f'\n<script type="application/ld+json">{json.dumps(ld, ensure_ascii=False)}</script>'
+    fig = ""
+    if image:
+        alt = md_strip(art.get("meta_title",""))
+        cred = (f'<a href="{source_link}" rel="noopener" target="_blank">{source_name or "nguồn gốc"}</a>'
+                if source_link else (source_name or "nguồn gốc"))
+        fig = (f'<figure class="wp-block-image size-large">'
+               f'<img src="{image}" alt="{alt}"/>'
+               f'<figcaption>Ảnh: {cred}</figcaption></figure>\n')
+    schema = f'\n<script type="application/ld+json">{json.dumps(ld, ensure_ascii=False)}</script>'
+    return fig + art["content_html"] + schema
+
+def md_strip(s):
+    return re.sub(r'["<>]', "", s or "")
 
 # ---------- Telegram ----------
 def tg(method, payload):
@@ -156,14 +207,49 @@ def md_escape(s):
     return re.sub(r"([_*\[\]`])", r"\\\1", s or "")
 
 # ---------- WordPress ----------
+def _wp_cfg():
+    return (env("WP_URL", required=True).rstrip("/"), env("WP_USER", required=True),
+            env("WP_APP_PASSWORD", required=True).replace(" ",""))
+
+def _wp_auth(user, pw):
+    return "Basic " + base64.b64encode(f"{user}:{pw}".encode()).decode()
+
+def wp_upload_media(image_url, slug, alt="", caption=""):
+    """Tải ảnh gốc về rồi upload lên WP media. Trả (media_id, local_url) hoặc (None, '')."""
+    wp_url, user, pw = _wp_cfg()
+    code, data, ctype = http_bytes(image_url)
+    if code != 200 or not data or "image" not in (ctype or ""):
+        # đoán theo đuôi nếu header thiếu
+        if not (code == 200 and data): return None, ""
+        ctype = "image/jpeg"
+    ext = {"image/jpeg":"jpg","image/png":"png","image/webp":"webp","image/gif":"gif"}.get(ctype.split(";")[0], "jpg")
+    fname = f"{slug[:60] or 'news'}.{ext}"
+    code, resp = http(f"{wp_url}/wp-json/wp/v2/media", data=data, headers={
+        "Authorization": _wp_auth(user, pw), "Content-Type": ctype,
+        "Content-Disposition": f'attachment; filename="{fname}"'})
+    if code not in (200,201): return None, ""
+    m = json.loads(resp); mid = m.get("id"); src = m.get("source_url","")
+    if mid and (alt or caption):  # gắn alt + caption credit
+        http(f"{wp_url}/wp-json/wp/v2/media/{mid}",
+             data=json.dumps({"alt_text":alt, "caption":caption}).encode(),
+             headers={"Authorization": _wp_auth(user, pw), "Content-Type":"application/json"})
+    return mid, src
+
 def wp_publish(draft, status="publish"):
-    wp_url = env("WP_URL", required=True).rstrip("/")
-    user = env("WP_USER", required=True); pw = env("WP_APP_PASSWORD", required=True).replace(" ","")
-    body = json.dumps({
-        "title": draft["meta_title"], "content": draft["content_html"],
+    wp_url, user, pw = _wp_cfg()
+    content = draft["content_html"]; featured = None
+    img = draft.get("image")
+    if img:
+        cap = f'Ảnh: <a href="{draft.get("source_link","")}" rel="noopener">{draft.get("source_name","nguồn gốc")}</a>'
+        mid, local = wp_upload_media(img, draft["slug"], alt=draft["meta_title"], caption=cap)
+        if mid:
+            featured = mid
+            if local: content = content.replace(img, local)   # đổi hotlink -> ảnh local
+    payload = {
+        "title": draft["meta_title"], "content": content,
         "excerpt": draft["meta_description"], "slug": draft["slug"],
         "status": status, "categories":[draft["category_id"]],
-    }).encode()
-    auth = base64.b64encode(f"{user}:{pw}".encode()).decode()
-    return http(f"{wp_url}/wp-json/wp/v2/posts", body,
-                {"Authorization":f"Basic {auth}","Content-Type":"application/json"})
+    }
+    if featured: payload["featured_media"] = featured
+    return http(f"{wp_url}/wp-json/wp/v2/posts", json.dumps(payload).encode(),
+                {"Authorization": _wp_auth(user, pw), "Content-Type":"application/json"})

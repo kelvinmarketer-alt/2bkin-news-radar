@@ -7,9 +7,9 @@ Lần chạy ĐẦU mỗi feed: chỉ ghi nhận baseline (đánh dấu đã th�
 sinh hàng trăm bài + đốt tiền OpenAI. Mỗi run xử lý tối đa MAX_NEW_PER_RUN tin mới nhất.
 """
 import json
-from common import (ROOT, SEEN_FILE, DRAFT_DIR, MAX_NEW_PER_RUN,
+from common import (ROOT, SEEN_FILE, DRAFT_DIR, MAX_NEW_PER_RUN, IMAGE_MODE,
                     feed_items, gpt_rewrite, build_content, tg_send_draft,
-                    og_image, load_json, save_json)
+                    og_image, is_good_image, load_json, save_json)
 
 feeds = json.loads((ROOT / "feeds.json").read_text())
 seen = load_json(SEEN_FILE, {})            # {feed_url: [ids...]}
@@ -40,16 +40,19 @@ processed = 0
 for f, it in todo:
     try:
         art = gpt_rewrite(it["title"], it["link"], it["summary"], f["category"], f["flow"])
-        image = it.get("image") or og_image(it["link"])   # ảnh gốc; fallback og:image
+        raw_img = it.get("image") or og_image(it["link"])
+        use_orig = IMAGE_MODE in ("hybrid", "original") and is_good_image(raw_img)
+        image = raw_img if use_orig else ""
+        want_ai = (not image) and IMAGE_MODE in ("hybrid", "ai")
         draft = {
             "id": it["id"], "category_id": f["category_id"], "category": f["category"],
             "source_name": f["name"], "source_title": it["title"], "source_link": it["link"],
-            "image": image,
+            "image": image, "want_ai": want_ai,
             "meta_title": art["meta_title"], "meta_description": art["meta_description"],
             "slug": art["slug"], "focus_keyword": art.get("focus_keyword",""),
             "content_html": build_content(art, image, f["name"], it["link"]),
         }
-        print("   🖼️", "có ảnh gốc" if image else "KHÔNG có ảnh (sẽ đăng không ảnh)")
+        print("   🖼️", "ảnh gốc" if image else ("AI sẽ tạo khi duyệt ✅" if want_ai else "không ảnh"))
         save_json(DRAFT_DIR / f"{it['id']}.json", draft)
         code, resp = tg_send_draft(draft, art)
         ok = '"ok":true' in resp.replace(" ","")

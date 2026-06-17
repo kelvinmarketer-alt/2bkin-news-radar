@@ -26,6 +26,7 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           MAX_NEW_PER_RUN: ${{ vars.MAX_NEW_PER_RUN || '5' }}
+          IMAGE_MODE: ${{ vars.IMAGE_MODE || 'hybrid' }}
         run: python radar_scan.py
       - name: Commit state
         run: |

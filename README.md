@@ -31,6 +31,12 @@ GitHub Actions không host webhook được, nên nút duyệt bắt bằng **cr
 3. Actions → chạy thử **News Radar — Scan** (workflow_dispatch). Lần đầu chỉ baseline (đánh dấu đã thấy, không viết) để khỏi sinh hàng loạt bài.
 4. Từ lần sau: tin mới sẽ tự đẩy vào Telegram để duyệt.
 
+## Ảnh trong bài (`IMAGE_MODE`)
+- `hybrid` (mặc định): nguồn có ảnh đẹp → lấy ảnh gốc + figcaption ghi nguồn; nguồn thiếu/ảnh xấu (avatar, logo, icon...) → **gpt-image-1 tự tạo ảnh minh hoạ**.
+- `original`: chỉ dùng ảnh gốc (không AI).
+- `ai`: luôn dùng ảnh AI (an toàn bản quyền nhất).
+- Ảnh đều được upload lên WP media + đặt **featured image**. Ảnh AI: prompt cấm chữ/logo, tông xanh corporate.
+
 ## An toàn & lưu ý
 - **Lần đầu = baseline**: không viết bài cũ, chỉ ghi nhận. Tránh đốt tiền + spam.
 - **MAX_NEW_PER_RUN** (mặc định 5): trần số bài/run, kiểm soát chi phí OpenAI.

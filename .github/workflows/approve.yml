@@ -26,6 +26,9 @@ jobs:
           WP_URL: ${{ secrets.WP_URL }}
           WP_USER: ${{ secrets.WP_USER }}
           WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          IMAGE_MODE: ${{ vars.IMAGE_MODE || 'hybrid' }}
+          IMAGE_GEN_MODEL: ${{ vars.IMAGE_GEN_MODEL || 'gpt-image-1' }}
           PUBLISH_STATUS: ${{ vars.PUBLISH_STATUS || 'publish' }}
         run: python radar_approve.py
       - name: Commit state

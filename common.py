@@ -30,6 +30,10 @@ TG_TOKEN   = env("TELEGRAM_BOT_TOKEN")
 TG_CHAT    = str(env("TELEGRAM_CHAT_ID") or "")
 MAX_NEW_PER_RUN = int(env("MAX_NEW_PER_RUN", "5"))
 MAX_ITEMS_PER_FEED = int(env("MAX_ITEMS_PER_FEED", "40"))  # chỉ xét N tin mới nhất/feed
+IMAGE_MODE = env("IMAGE_MODE", "hybrid")                   # hybrid | original | ai
+IMAGE_GEN_MODEL = env("IMAGE_GEN_MODEL", "gpt-image-1")
+IMAGE_SIZE = env("IMAGE_SIZE", "1536x1024")   # gpt-image-1: 1536x1024|1024x1024; dall-e-3: 1792x1024
+BAD_IMG_PAT = re.compile(r"(userpics|avatar|gravatar|/logo|favicon|icon|sprite|feedburner|doubleclick|1x1|pixel|\.svg)", re.I)
 
 # ---------- http ----------
 def http(url, data=None, headers=None, timeout=70):
@@ -82,6 +86,34 @@ def og_image(url):
         m = re.search(pat, raw, re.I)
         if m: return html.unescape(m.group(1))
     return ""
+
+def is_good_image(url):
+    """Ảnh gốc 'đủ tốt' để dùng? Loại avatar/logo/icon/pixel tracking."""
+    if not url or not url.lower().startswith("http"): return False
+    return not BAD_IMG_PAT.search(url)
+
+def gen_ai_image(title, focus_kw=""):
+    """Tạo ảnh minh hoạ bằng OpenAI Images. Trả (bytes, content_type) hoặc (None, '')."""
+    if not OPENAI_KEY: return None, ""
+    prompt = (f"Professional editorial illustration for a Vietnamese business news article about: "
+              f"{title}. {focus_kw}. Modern, clean, corporate blue tones, conceptual, high quality. "
+              f"Absolutely NO text, NO words, NO letters, NO logos, NO watermark.")
+    body = {"model": IMAGE_GEN_MODEL, "prompt": prompt, "n": 1, "size": IMAGE_SIZE}
+    code, resp = http("https://api.openai.com/v1/images/generations", json.dumps(body).encode(),
+                      {"Authorization": f"Bearer {OPENAI_KEY}", "Content-Type":"application/json"})
+    if code != 200:
+        print("   ⚠️ AI image lỗi:", resp[:200]); return None, ""
+    try:
+        item = json.loads(resp)["data"][0]
+        if item.get("b64_json"):
+            import base64 as _b64
+            return _b64.b64decode(item["b64_json"]), "image/png"
+        if item.get("url"):                       # dall-e-3 trả URL -> tải về
+            c, data, ctype = http_bytes(item["url"])
+            if c == 200 and data: return data, (ctype or "image/png")
+    except Exception as e:
+        print("   ⚠️ AI image parse lỗi:", e)
+    return None, ""
 
 # ---------- state ----------
 def load_json(p, default):
@@ -214,37 +246,54 @@ def _wp_cfg():
 def _wp_auth(user, pw):
     return "Basic " + base64.b64encode(f"{user}:{pw}".encode()).decode()
 
-def wp_upload_media(image_url, slug, alt="", caption=""):
-    """Tải ảnh gốc về rồi upload lên WP media. Trả (media_id, local_url) hoặc (None, '')."""
+def wp_upload_bytes(data, ctype, slug, alt="", caption=""):
+    """Upload bytes ảnh lên WP media. Trả (media_id, local_url) hoặc (None, '')."""
+    if not data: return None, ""
     wp_url, user, pw = _wp_cfg()
-    code, data, ctype = http_bytes(image_url)
-    if code != 200 or not data or "image" not in (ctype or ""):
-        # đoán theo đuôi nếu header thiếu
-        if not (code == 200 and data): return None, ""
-        ctype = "image/jpeg"
-    ext = {"image/jpeg":"jpg","image/png":"png","image/webp":"webp","image/gif":"gif"}.get(ctype.split(";")[0], "jpg")
+    ctype = (ctype or "image/jpeg").split(";")[0]
+    if "image" not in ctype: ctype = "image/jpeg"
+    ext = {"image/jpeg":"jpg","image/png":"png","image/webp":"webp","image/gif":"gif"}.get(ctype, "jpg")
     fname = f"{slug[:60] or 'news'}.{ext}"
     code, resp = http(f"{wp_url}/wp-json/wp/v2/media", data=data, headers={
         "Authorization": _wp_auth(user, pw), "Content-Type": ctype,
         "Content-Disposition": f'attachment; filename="{fname}"'})
     if code not in (200,201): return None, ""
     m = json.loads(resp); mid = m.get("id"); src = m.get("source_url","")
-    if mid and (alt or caption):  # gắn alt + caption credit
+    if mid and (alt or caption):
         http(f"{wp_url}/wp-json/wp/v2/media/{mid}",
              data=json.dumps({"alt_text":alt, "caption":caption}).encode(),
              headers={"Authorization": _wp_auth(user, pw), "Content-Type":"application/json"})
     return mid, src
 
+def wp_upload_media(image_url, slug, alt="", caption=""):
+    """Tải ảnh từ URL rồi upload lên WP media."""
+    code, data, ctype = http_bytes(image_url)
+    if code != 200 or not data: return None, ""
+    return wp_upload_bytes(data, ctype, slug, alt, caption)
+
+def _figure(src, caption_html, alt):
+    return (f'<figure class="wp-block-image size-large"><img src="{src}" alt="{md_strip(alt)}"/>'
+            f'<figcaption>{caption_html}</figcaption></figure>\n')
+
 def wp_publish(draft, status="publish"):
+    """Đăng bài. Ảnh: hybrid (ảnh gốc nếu có) hoặc AI fallback. Set featured_media."""
     wp_url, user, pw = _wp_cfg()
     content = draft["content_html"]; featured = None
-    img = draft.get("image")
-    if img:
+    orig = draft.get("image")            # đã lọc is_good_image ở scan
+    if orig:                              # --- dùng ảnh gốc ---
         cap = f'Ảnh: <a href="{draft.get("source_link","")}" rel="noopener">{draft.get("source_name","nguồn gốc")}</a>'
-        mid, local = wp_upload_media(img, draft["slug"], alt=draft["meta_title"], caption=cap)
+        mid, local = wp_upload_media(orig, draft["slug"], alt=draft["meta_title"], caption=cap)
         if mid:
             featured = mid
-            if local: content = content.replace(img, local)   # đổi hotlink -> ảnh local
+            if local: content = content.replace(orig, local)
+    elif draft.get("want_ai"):           # --- AI tạo ảnh ---
+        data, ctype = gen_ai_image(draft["meta_title"], draft.get("focus_keyword",""))
+        if data:
+            cap = "Ảnh minh hoạ: AI tạo (2BKIN)"
+            mid, src = wp_upload_bytes(data, ctype, draft["slug"], alt=draft["meta_title"], caption=cap)
+            if mid:
+                featured = mid
+                content = _figure(src, cap, draft["meta_title"]) + content
     payload = {
         "title": draft["meta_title"], "content": content,
         "excerpt": draft["meta_description"], "slug": draft["slug"],

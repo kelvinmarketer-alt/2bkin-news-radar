@@ -1,0 +1,48 @@
+# 2BKIN News Radar 🛰️
+
+Tự động theo dõi tin tức từ nguồn uy tín → **GPT-4.1 viết lại** theo góc nhìn 2BKIN (chuẩn SEO, có trích nguồn) → gửi Telegram **duyệt 1-chạm** → đăng WordPress đúng danh mục.
+
+Luồng A ("News Radar") trong hệ nội dung 2bkin.io.vn. Luồng B (viết theo từ khoá) nằm ở repo `2bkin-content`.
+
+## Kiến trúc
+```
+[19 RSS feed] --scan(cron giờ)--> tin mới (chống trùng state/seen.json)
+   --> GPT-4.1 (prompt nhúng luật skill seo-article + brand 2BKIN)
+   --> drafts/<id>.json + Telegram (nút ✅ Đăng / ✏️ Sửa / ❌ Bỏ)
+[Telegram tap] --approve(cron 5')--> getUpdates --> đăng WP REST đúng category
+```
+GitHub Actions không host webhook được, nên nút duyệt bắt bằng **cron poll `getUpdates`** (offset lưu `state/offset.json`).
+
+## File
+| File | Vai trò |
+|---|---|
+| `feeds.json` | Danh sách nguồn + category_id + flow (`finance` thêm cảnh báo YMYL) |
+| `common.py` | Helper: đọc feed, GPT rewrite, Telegram, WP, state |
+| `radar_scan.py` | Quét feed → viết lại → đẩy Telegram |
+| `radar_approve.py` | Poll nút bấm → đăng WP |
+| `.github/workflows/` | 2 cron: `scan` (hàng giờ) + `approve` (~5') |
+
+## Cài đặt
+1. Push repo lên GitHub.
+2. **Settings → Secrets and variables → Actions → Secrets**, thêm:
+   `OPENAI_API_KEY`, `OPENAI_MODEL` (=`gpt-4.1`), `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`,
+   `WP_URL` (=`https://2bkin.io.vn`), `WP_USER`, `WP_APP_PASSWORD`.
+   (Tuỳ chọn **Variables**: `MAX_NEW_PER_RUN`, `PUBLISH_STATUS`.)
+3. Actions → chạy thử **News Radar — Scan** (workflow_dispatch). Lần đầu chỉ baseline (đánh dấu đã thấy, không viết) để khỏi sinh hàng loạt bài.
+4. Từ lần sau: tin mới sẽ tự đẩy vào Telegram để duyệt.
+
+## An toàn & lưu ý
+- **Lần đầu = baseline**: không viết bài cũ, chỉ ghi nhận. Tránh đốt tiền + spam.
+- **MAX_NEW_PER_RUN** (mặc định 5): trần số bài/run, kiểm soát chi phí OpenAI.
+- **Tài chính/Trading = YMYL**: prompt cấm khuyến nghị mua/bán, bắt trích nguồn. Luôn giữ duyệt tay (1-chạm).
+- Chi phí thực: ~vài cent/bài (OpenAI). RSS/cron/WP/Telegram đều free.
+- Chỉ đặt `PUBLISH_STATUS=draft` nếu muốn bài vào nháp WP thay vì đăng thẳng.
+
+## Chạy local
+```bash
+cp .env.example .env   # điền secrets
+pip install -r requirements.txt
+set -a; source .env; set +a
+python radar_scan.py      # quét + đẩy Telegram
+python radar_approve.py   # bắt nút + đăng
+```

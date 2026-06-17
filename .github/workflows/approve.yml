@@ -1,0 +1,42 @@
+name: News Radar — Approve poll
+on:
+  schedule:
+    - cron: "*/5 * * * *"    # ~5 phút/lần (GitHub có thể trễ). Bắt nút duyệt từ Telegram.
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: news-radar-state
+  cancel-in-progress: false
+
+jobs:
+  approve:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt
+      - name: Poll Telegram & publish approved drafts
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          WP_URL: ${{ secrets.WP_URL }}
+          WP_USER: ${{ secrets.WP_USER }}
+          WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
+          PUBLISH_STATUS: ${{ vars.PUBLISH_STATUS || 'publish' }}
+        run: python radar_approve.py
+      - name: Commit state
+        run: |
+          git config user.name "news-radar-bot"
+          git config user.email "bot@2bkin.io.vn"
+          git add state drafts
+          if git diff --cached --quiet; then
+            echo "no changes"
+          else
+            git commit -m "approve: update state $(date -u +%FT%TZ)"
+            git pull --rebase --autostash origin ${{ github.ref_name }} || true
+            git push
+          fi

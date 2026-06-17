@@ -1,0 +1,169 @@
+#!/usr/bin/env python3
+"""Shared helpers for 2BKIN News Radar (RSS -> GPT-4.1 -> Telegram duyệt 1-chạm -> WordPress)."""
+import os, json, re, ssl, html, hashlib, base64, urllib.request, urllib.error
+import xml.etree.ElementTree as ET
+from email.utils import parsedate_to_datetime
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+STATE_DIR = ROOT / "state"; STATE_DIR.mkdir(exist_ok=True)
+DRAFT_DIR = ROOT / "drafts"; DRAFT_DIR.mkdir(exist_ok=True)
+SEEN_FILE = STATE_DIR / "seen.json"
+OFFSET_FILE = STATE_DIR / "offset.json"
+UA = "Mozilla/5.0 (compatible; 2BKIN-NewsRadar/1.0)"
+
+try:
+    import certifi; CTX = ssl.create_default_context(cafile=certifi.where())
+except Exception:
+    CTX = ssl._create_unverified_context()
+
+# ---------- env ----------
+def env(k, default=None, required=False):
+    v = os.environ.get(k, default)
+    if required and not v:
+        raise SystemExit(f"Missing env: {k}")
+    return v
+
+OPENAI_KEY = env("OPENAI_API_KEY", required=True) if os.environ.get("OPENAI_API_KEY") else None
+MODEL      = env("OPENAI_MODEL", "gpt-4.1")
+TG_TOKEN   = env("TELEGRAM_BOT_TOKEN")
+TG_CHAT    = str(env("TELEGRAM_CHAT_ID") or "")
+MAX_NEW_PER_RUN = int(env("MAX_NEW_PER_RUN", "5"))
+MAX_ITEMS_PER_FEED = int(env("MAX_ITEMS_PER_FEED", "40"))  # chỉ xét N tin mới nhất/feed
+
+# ---------- http ----------
+def http(url, data=None, headers=None, timeout=70):
+    req = urllib.request.Request(url, data=data, headers=headers or {})
+    req.add_header("User-Agent", UA)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout, context=CTX) as r:
+            return r.status, r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode("utf-8", "replace")
+    except Exception as e:
+        return 0, str(e)
+
+def strip_html(s):
+    s = re.sub(r"<[^>]+>", " ", s or "")
+    return re.sub(r"\s+", " ", html.unescape(s)).strip()
+
+# ---------- state ----------
+def load_json(p, default):
+    try: return json.loads(Path(p).read_text())
+    except Exception: return default
+
+def save_json(p, obj):
+    Path(p).write_text(json.dumps(obj, ensure_ascii=False, indent=2))
+
+# ---------- feeds ----------
+def feed_items(url):
+    """Trả list item: {id, title, link, summary, ts}. Hỗ trợ RSS2.0 + Atom."""
+    code, raw = http(url, timeout=40)
+    if code != 200 or not raw.strip().startswith("<"):
+        return []
+    try: root = ET.fromstring(raw)
+    except Exception: return []
+    ns = {"content":"http://purl.org/rss/1.0/modules/content/", "atom":"http://www.w3.org/2005/Atom"}
+    out = []
+    nodes = root.findall(".//item") or root.findall(".//atom:entry", ns)
+    for it in nodes[:MAX_ITEMS_PER_FEED]:
+        title = strip_html(it.findtext("title") or it.findtext("atom:title", "", ns))
+        link = (it.findtext("link") or "").strip()
+        if not link:  # Atom <link href=...>
+            l = it.find("atom:link", ns)
+            link = (l.get("href") if l is not None else "") or ""
+        guid = (it.findtext("guid") or it.findtext("atom:id", "", ns) or link).strip()
+        summ = strip_html(it.findtext("description") or it.findtext("content:encoded","",ns)
+                          or it.findtext("atom:summary","",ns))
+        date = (it.findtext("pubDate") or it.findtext("atom:updated","",ns)
+                or it.findtext("atom:published","",ns) or "").strip()
+        ts = 0
+        try: ts = parsedate_to_datetime(date).timestamp()
+        except Exception:
+            try:
+                from datetime import datetime
+                ts = datetime.fromisoformat(date.replace("Z","+00:00")).timestamp()
+            except Exception: ts = 0
+        item_id = hashlib.md5((guid or link or title).encode()).hexdigest()[:12]
+        if title and link:
+            out.append({"id":item_id, "title":title, "link":link, "summary":summ[:2500], "ts":ts})
+    return out
+
+# ---------- GPT rewrite ----------
+SYSTEM_TMPL = """Bạn là cây bút SEO kỳ cựu của 2BKIN (agency marketing & chuyển đổi số, 2bkin.io.vn), viết tiếng Việt.
+Nhiệm vụ: từ một tin nguồn, viết MỘT BÀI PHÂN TÍCH GỐC cho độc giả doanh nghiệp Việt — KHÔNG dịch, KHÔNG chép lại; lấy tin làm cái cớ để bàn "doanh nghiệp Việt nên hiểu/làm gì". BẮT BUỘC trích dẫn nguồn gốc.
+
+CHUẨN BẮT BUỘC:
+- content_html MỞ ĐẦU bằng <p><strong>...</strong></p> là đoạn tóm tắt-trả lời thẳng 45–60 từ (KHÔNG ghi nhãn "TL;DR").
+- Mỗi <h2> là 1 câu hỏi, có đoạn trả lời tự đóng ngay dưới. Có ít nhất 1 <table> so sánh và 1 mục FAQ (4–5 câu) — FAQ trả về ở field faq.
+- Giọng chuyên gia ngôi "tôi/bên tôi", dám nêu quan điểm, dám chê. KHÔNG kết bằng "Tóm lại/Hy vọng/Trên đây".
+- KHÔNG bịa số liệu/nghiên cứu. Cần số chưa chắc → ghi [CẦN SỐ THẬT: ...].
+- CẮT SẠCH từ sáo: "Bên cạnh đó","Tuy nhiên"(lạm dụng),"Hơn nữa","đóng vai trò quan trọng","góp phần","trong thời đại số","giải pháp toàn diện","tối ưu hóa"(rỗng),"đột phá","bứt phá","đồng hành cùng doanh nghiệp","uy tín hàng đầu","chuyên nghiệp"(sáo).
+- Chèn 1–2 link nội bộ tự nhiên tới dịch vụ 2BKIN khi hợp ngữ cảnh (vd <a href="https://2bkin.io.vn/dich-vu/#automation">tự động hoá</a>, <a href="https://2bkin.io.vn/dich-vu/">dịch vụ 2BKIN</a>).
+- Cuối bài: 1 dòng 'Nguồn: <a href="LINK">tên nguồn</a>' + author block: "Trịnh Quang — Leader Digital Marketing, 2BKIN".
+- Độ dài thân bài 700–1100 từ.
+{ymyl}
+TRẢ VỀ DUY NHẤT JSON: meta_title (TUYỆT ĐỐI <=60 ký tự), meta_description (<=155), slug (không dấu, gạch ngang), focus_keyword, content_html (KHÔNG có <h1>), faq (mảng {{"q","a"}}), telegram_preview (<=600 ký tự)."""
+
+YMYL_NOTE = "- ĐÂY LÀ NỘI DUNG TÀI CHÍNH (YMYL): không khuyến nghị mua/bán cụ thể, không hứa lợi nhuận; chỉ phân tích + nêu rủi ro + trích nguồn số liệu.\n"
+
+def gpt_rewrite(source_title, source_link, source_body, category_name, flow):
+    system = SYSTEM_TMPL.format(ymyl=YMYL_NOTE if flow == "finance" else "")
+    user = (f"TIN NGUỒN (chuyên mục {category_name}):\nTiêu đề: {source_title}\n"
+            f"Link nguồn: {source_link}\nNội dung tóm tắt: {source_body}\n\n"
+            f"Viết bài phân tích gốc cho doanh nghiệp Việt theo đúng chuẩn trên. Trả về JSON.")
+    payload = json.dumps({
+        "model": MODEL,
+        "messages":[{"role":"system","content":system},{"role":"user","content":user}],
+        "temperature":0.8, "response_format":{"type":"json_object"}, "max_tokens":4000,
+    }).encode()
+    code, resp = http("https://api.openai.com/v1/chat/completions", payload,
+                      {"Authorization":f"Bearer {OPENAI_KEY}","Content-Type":"application/json"})
+    if code != 200:
+        raise RuntimeError(f"OpenAI HTTP {code}: {resp[:300]}")
+    art = json.loads(json.loads(resp)["choices"][0]["message"]["content"])
+    # an toàn: cắt meta_title nếu lỡ >60
+    if len(art.get("meta_title","")) > 60:
+        art["meta_title"] = art["meta_title"][:60].rsplit(" ",1)[0]
+    return art
+
+def build_content(art):
+    faq = art.get("faq", [])
+    ld = {"@context":"https://schema.org","@type":"FAQPage","mainEntity":[
+        {"@type":"Question","name":f.get("q",""),"acceptedAnswer":{"@type":"Answer","text":f.get("a","")}} for f in faq]}
+    return art["content_html"] + f'\n<script type="application/ld+json">{json.dumps(ld, ensure_ascii=False)}</script>'
+
+# ---------- Telegram ----------
+def tg(method, payload):
+    return http(f"https://api.telegram.org/bot{TG_TOKEN}/{method}",
+                json.dumps(payload).encode(), {"Content-Type":"application/json"})
+
+def tg_send_draft(draft, art):
+    preview = (f"🆕 *Bản nháp tự động* — _{draft['category']}_\n\n"
+               f"*{md_escape(art['meta_title'])}*\n\n"
+               f"{md_escape(art.get('telegram_preview','')[:600])}\n\n"
+               f"🔑 `{art.get('focus_keyword','')}`\n"
+               f"🔗 Nguồn: {draft['source_link']}\n\n_Bấm nút để duyệt:_")
+    kb = {"inline_keyboard":[[
+        {"text":"✅ Đăng","callback_data":f"pub:{draft['id']}"},
+        {"text":"✏️ Sửa","callback_data":f"edit:{draft['id']}"},
+        {"text":"❌ Bỏ","callback_data":f"skip:{draft['id']}"},
+    ]]}
+    return tg("sendMessage", {"chat_id":TG_CHAT,"text":preview,"parse_mode":"Markdown",
+                              "reply_markup":kb,"disable_web_page_preview":False})
+
+def md_escape(s):
+    return re.sub(r"([_*\[\]`])", r"\\\1", s or "")
+
+# ---------- WordPress ----------
+def wp_publish(draft, status="publish"):
+    wp_url = env("WP_URL", required=True).rstrip("/")
+    user = env("WP_USER", required=True); pw = env("WP_APP_PASSWORD", required=True).replace(" ","")
+    body = json.dumps({
+        "title": draft["meta_title"], "content": draft["content_html"],
+        "excerpt": draft["meta_description"], "slug": draft["slug"],
+        "status": status, "categories":[draft["category_id"]],
+    }).encode()
+    auth = base64.b64encode(f"{user}:{pw}".encode()).decode()
+    return http(f"{wp_url}/wp-json/wp/v2/posts", body,
+                {"Authorization":f"Basic {auth}","Content-Type":"application/json"})

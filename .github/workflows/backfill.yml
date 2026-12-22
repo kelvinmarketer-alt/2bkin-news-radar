@@ -5,6 +5,10 @@ on:
       post_id:
         description: "ID bài WordPress chưa có ảnh"
         required: true
+      replace:
+        description: "Thay ảnh đang có (true/false)"
+        required: false
+        default: "false"
 
 permissions:
   contents: read
@@ -26,4 +30,6 @@ jobs:
           EXTRA_IMAGES: ${{ vars.EXTRA_IMAGES || '2' }}
           IMAGE_QUALITY: ${{ vars.IMAGE_QUALITY || 'medium' }}
           POST_ID: ${{ inputs.post_id }}
-        run: python backfill_images.py "$POST_ID"
+          REPLACE: ${{ inputs.replace }}
+        run: |
+          if [ "$REPLACE" = "true" ]; then python backfill_images.py "$POST_ID" --replace; else python backfill_images.py "$POST_ID"; fi

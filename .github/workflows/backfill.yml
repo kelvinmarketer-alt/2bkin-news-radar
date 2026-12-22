@@ -1,0 +1,29 @@
+name: News Radar — Bù ảnh
+on:
+  workflow_dispatch:
+    inputs:
+      post_id:
+        description: "ID bài WordPress chưa có ảnh"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt
+      - name: Bù ảnh AI
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          WP_URL: ${{ secrets.WP_URL }}
+          WP_USER: ${{ secrets.WP_USER }}
+          WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
+          EXTRA_IMAGES: ${{ vars.EXTRA_IMAGES || '2' }}
+          IMAGE_QUALITY: ${{ vars.IMAGE_QUALITY || 'medium' }}
+          POST_ID: ${{ inputs.post_id }}
+        run: python backfill_images.py "$POST_ID"

@@ -33,7 +33,8 @@ MAX_ITEMS_PER_FEED = int(env("MAX_ITEMS_PER_FEED", "40"))  # chỉ xét N tin m�
 IMAGE_MODE = env("IMAGE_MODE", "ai")                       # ai (mặc định) | hybrid | original
 EXTRA_IMAGES = int(env("EXTRA_IMAGES") or 2)               # số ảnh AI chèn giữa bài
 IMAGE_QUALITY = env("IMAGE_QUALITY") or "medium"            # gpt-image-1: low | medium | high (giá tăng dần)
-IMAGE_GEN_MODEL = env("IMAGE_GEN_MODEL", "gpt-image-1")
+IMAGE_GEN_MODEL = env("IMAGE_GEN_MODEL") or "gpt-image-2"  # gpt-image-1 đã bị OpenAI gỡ
+IMAGE_MODEL_FALLBACKS = ["gpt-image-1.5", "gpt-image-1-mini"]  # thử lần lượt khi model trên không có
 IMAGE_SIZE = env("IMAGE_SIZE", "1536x1024")   # gpt-image-1: 1536x1024|1024x1024; dall-e-3: 1792x1024
 BAD_IMG_PAT = re.compile(r"(userpics|avatar|gravatar|/logo|favicon|icon|sprite|feedburner|doubleclick|1x1|pixel|\.svg)", re.I)
 
@@ -100,10 +101,14 @@ def gen_ai_image(title, focus_kw=""):
     prompt = (f"Professional editorial illustration for a Vietnamese business news article about: "
               f"{title}. {focus_kw}. Modern, clean, corporate blue tones, conceptual, high quality. "
               f"Absolutely NO text, NO words, NO letters, NO logos, NO watermark.")
-    body = {"model": IMAGE_GEN_MODEL, "prompt": prompt, "n": 1, "size": IMAGE_SIZE}
-    if IMAGE_GEN_MODEL.startswith("gpt-image"): body["quality"] = IMAGE_QUALITY
-    code, resp = http("https://api.openai.com/v1/images/generations", json.dumps(body).encode(),
-                      {"Authorization": f"Bearer {OPENAI_KEY}", "Content-Type":"application/json"}, timeout=180)
+    for model in [IMAGE_GEN_MODEL] + [m for m in IMAGE_MODEL_FALLBACKS if m != IMAGE_GEN_MODEL]:
+        body = {"model": model, "prompt": prompt, "n": 1, "size": IMAGE_SIZE}
+        if model.startswith("gpt-image"): body["quality"] = IMAGE_QUALITY
+        code, resp = http("https://api.openai.com/v1/images/generations", json.dumps(body).encode(),
+                          {"Authorization": f"Bearer {OPENAI_KEY}", "Content-Type":"application/json"}, timeout=180)
+        if code == 200 or "does not exist" not in resp: break
+        print(f"   ⚠️ model ảnh {model} không có, thử model khác")
+    if code == 200: print(f"   🎨 tạo ảnh bằng {model}")
     if code != 200:
         print("   ⚠️ AI image lỗi:", resp[:200]); return None, ""
     try:
@@ -340,6 +345,8 @@ def wp_publish(draft, status="publish"):
                 featured = mid
                 content = _figure(src, cap, draft["meta_title"]) + content
         content = add_inline_images(content, draft)
+    if draft.get("want_ai") and not featured:      # không đăng bài trắng ảnh
+        return 0, "Không tạo được ảnh AI (xem log)"
     payload = {
         "title": draft["meta_title"], "content": content,
         "excerpt": draft["meta_description"], "slug": draft["slug"],

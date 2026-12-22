@@ -6,7 +6,7 @@ GPT-4.1 viết lại -> lưu drafts/<id>.json -> gửi Telegram kèm nút duyệ
 Lần chạy ĐẦU mỗi feed: chỉ ghi nhận baseline (đánh dấu đã thấy), KHÔNG viết -> tránh
 sinh hàng trăm bài + đốt tiền OpenAI. Mỗi run xử lý tối đa MAX_NEW_PER_RUN tin mới nhất.
 """
-import json
+import json, os, time
 from common import (ROOT, SEEN_FILE, DRAFT_DIR, MAX_NEW_PER_RUN, IMAGE_MODE,
                     feed_items, gpt_rewrite, build_content, tg_send_draft,
                     og_image, is_good_image, load_json, save_json)
@@ -15,6 +15,9 @@ feeds = json.loads((ROOT / "feeds.json").read_text())
 seen = load_json(SEEN_FILE, {})            # {feed_url: [ids...]}
 candidates = []                            # tin mới cần xử lý
 baseline_feeds = 0
+# Chỉ lấy tin còn mới (mặc định ≤3 ngày): tránh dồn tin cũ khi bật lại sau thời gian dài; tin không rõ ngày cũng bỏ.
+MAX_AGE_DAYS = float(os.environ.get("MAX_AGE_DAYS") or 3)
+MIN_TS = time.time() - MAX_AGE_DAYS * 86400
 
 for f in feeds:
     items = feed_items(f["url"])
@@ -26,7 +29,7 @@ for f in feeds:
         baseline_feeds += 1
         print(f"📍 baseline {f['name']}: {len(items)} tin (bỏ qua)")
         continue
-    fresh = [it for it in items if it["id"] not in known]
+    fresh = [it for it in items if it["id"] not in known and it["ts"] >= MIN_TS]
     for it in fresh:
         candidates.append((f, it))
     print(f"🔎 {f['name']}: {len(fresh)} tin mới")
@@ -57,7 +60,11 @@ for f, it in todo:
         code, resp = tg_send_draft(draft, art)
         ok = '"ok":true' in resp.replace(" ","")
         print(("✅" if ok else "⚠️"), "gửi TG:", art["meta_title"])
-        seen.setdefault(f["url"], []).append(it["id"])   # chỉ đánh dấu khi đã xử lý xong
+        if not ok:
+            # Không đánh dấu đã thấy khi Telegram lỗi → lần sau gửi lại, không mất tin.
+            print("   ↳ Telegram trả:", code, resp[:300].replace("\n", " "))
+            continue
+        seen.setdefault(f["url"], []).append(it["id"])   # chỉ đánh dấu khi đã gửi duyệt xong
         processed += 1
     except Exception as e:
         print("❌ lỗi xử lý:", it["title"][:60], "|", e)

@@ -6,7 +6,7 @@ Luồng A ("News Radar") trong hệ nội dung 2bkin.io.vn. Luồng B (viết th
 
 ## Kiến trúc
 ```
-[19 RSS feed] --scan(cron giờ)--> tin mới (chống trùng state/seen.json)
+[21 RSS feed] --scan(cron giờ)--> tin mới (chống trùng state/seen.json)
    --> GPT-4.1 (prompt nhúng luật skill seo-article + brand 2BKIN)
    --> drafts/<id>.json + Telegram (nút ✅ Đăng / ✏️ Sửa / ❌ Bỏ)
 [Telegram tap] --approve(cron 5')--> getUpdates --> đăng WP REST đúng category
@@ -16,7 +16,7 @@ GitHub Actions không host webhook được, nên nút duyệt bắt bằng **cr
 ## File
 | File | Vai trò |
 |---|---|
-| `feeds.json` | Danh sách nguồn + category_id + flow (`finance` thêm cảnh báo YMYL) |
+| `feeds.json` | Danh sách nguồn + category_id + flow (chỉ Marketing + Công nghệ; flow `finance` còn trong code nhưng không có nguồn nào dùng) |
 | `common.py` | Helper: đọc feed, GPT rewrite, Telegram, WP, state |
 | `radar_scan.py` | Quét feed → viết lại → đẩy Telegram |
 | `radar_approve.py` | Poll nút bấm → đăng WP |
@@ -40,7 +40,7 @@ GitHub Actions không host webhook được, nên nút duyệt bắt bằng **cr
 ## An toàn & lưu ý
 - **Lần đầu = baseline**: không viết bài cũ, chỉ ghi nhận. Tránh đốt tiền + spam.
 - **MAX_NEW_PER_RUN** (mặc định 5): trần số bài/run, kiểm soát chi phí OpenAI.
-- **Tài chính/Trading = YMYL**: prompt cấm khuyến nghị mua/bán, bắt trích nguồn. Luôn giữ duyệt tay (1-chạm).
+- **Phạm vi nội dung (chốt 22/12/2026): chỉ Marketing + Công nghệ.** Đã bỏ hẳn Tài chính/Trading. Luôn giữ duyệt tay (1-chạm).
 - Chi phí thực: ~vài cent/bài (OpenAI). RSS/cron/WP/Telegram đều free.
 - Chỉ đặt `PUBLISH_STATUS=draft` nếu muốn bài vào nháp WP thay vì đăng thẳng.
 

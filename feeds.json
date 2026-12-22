@@ -1,23 +1,28 @@
 [
-  { "name": "CafeF — Vĩ mô & Đầu tư",      "url": "https://cafef.vn/vi-mo-dau-tu.rss",            "category_id": 13, "category": "Tài chính vĩ mô", "flow": "finance" },
-  { "name": "CafeF — Tài chính quốc tế",   "url": "https://cafef.vn/tai-chinh-quoc-te.rss",       "category_id": 13, "category": "Tài chính vĩ mô", "flow": "finance" },
-  { "name": "CafeF — Tài chính & Ngân hàng","url": "https://cafef.vn/tai-chinh-ngan-hang.rss",     "category_id": 13, "category": "Tài chính vĩ mô", "flow": "finance" },
-  { "name": "VnEconomy — Tiêu điểm",        "url": "https://vneconomy.vn/tieu-diem.rss",           "category_id": 13, "category": "Tài chính vĩ mô", "flow": "finance" },
-  { "name": "VnEconomy — Tài chính",        "url": "https://vneconomy.vn/tai-chinh.rss",           "category_id": 13, "category": "Tài chính vĩ mô", "flow": "finance" },
-  { "name": "CNBC — Economy",               "url": "https://www.cnbc.com/id/20910258/device/rss/rss.html", "category_id": 13, "category": "Tài chính vĩ mô", "flow": "finance" },
-  { "name": "MarketWatch — Top Stories",    "url": "https://feeds.content.dowjones.io/public/rss/mw_topstories", "category_id": 13, "category": "Tài chính vĩ mô", "flow": "finance" },
+  { "name": "PPC Land",                     "url": "https://ppc.land/rss/",                                  "category_id": 10, "category": "Quảng cáo", "flow": "marketing" },
+  { "name": "Social Media Today",           "url": "https://www.socialmediatoday.com/feeds/news/",           "category_id": 10, "category": "Quảng cáo", "flow": "marketing" },
+  { "name": "Marketing Dive",               "url": "https://www.marketingdive.com/feeds/news/",              "category_id": 10, "category": "Quảng cáo", "flow": "marketing" },
+  { "name": "Google Ads & Commerce Blog",   "url": "https://blog.google/products/ads-commerce/rss/",         "category_id": 10, "category": "Quảng cáo", "flow": "marketing" },
+  { "name": "HubSpot — Marketing",          "url": "https://blog.hubspot.com/marketing/rss.xml",             "category_id": 10, "category": "Quảng cáo", "flow": "marketing" },
 
-  { "name": "CafeF — Chứng khoán",          "url": "https://cafef.vn/thi-truong-chung-khoan.rss",  "category_id": 14, "category": "Trading", "flow": "finance" },
-  { "name": "VnEconomy — Chứng khoán",      "url": "https://vneconomy.vn/chung-khoan.rss",         "category_id": 14, "category": "Trading", "flow": "finance" },
-  { "name": "CoinDesk",                     "url": "https://www.coindesk.com/arc/outboundfeeds/rss/", "category_id": 14, "category": "Trading", "flow": "finance" },
-  { "name": "Cointelegraph",               "url": "https://cointelegraph.com/rss",                "category_id": 14, "category": "Trading", "flow": "finance" },
-  { "name": "TradingView",                  "url": "https://www.tradingview.com/feed/",            "category_id": 14, "category": "Trading", "flow": "finance" },
+  { "name": "Adweek",                       "url": "https://www.adweek.com/feed/",                           "category_id": 12, "category": "Thương hiệu", "flow": "marketing" },
+
+  { "name": "Ahrefs Blog",                  "url": "https://ahrefs.com/blog/feed/",                          "category_id": 9,  "category": "SEO", "flow": "marketing" },
+  { "name": "Semrush Blog",                 "url": "https://www.semrush.com/blog/feed/",                     "category_id": 9,  "category": "SEO", "flow": "marketing" },
+
+  { "name": "n8n Blog",                     "url": "https://blog.n8n.io/rss/",                               "category_id": 15, "category": "Automation", "flow": "tech" },
+  { "name": "Zapier Blog",                  "url": "https://zapier.com/blog/feeds/latest/",                  "category_id": 15, "category": "Automation", "flow": "tech" },
+
+  { "name": "WordPress News",               "url": "https://wordpress.org/news/feed/",                       "category_id": 11, "category": "Website", "flow": "tech" },
+  { "name": "web.dev",                      "url": "https://web.dev/feed.xml",                               "category_id": 11, "category": "Website", "flow": "tech" },
+  { "name": "Smashing Magazine",            "url": "https://www.smashingmagazine.com/feed/",                 "category_id": 11, "category": "Website", "flow": "tech" },
 
   { "name": "TechCrunch — AI",              "url": "https://techcrunch.com/category/artificial-intelligence/feed/", "category_id": 31, "category": "AI – Trí tuệ Nhân tạo", "flow": "tech" },
   { "name": "The Verge — AI",               "url": "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml", "category_id": 31, "category": "AI – Trí tuệ Nhân tạo", "flow": "tech" },
-  { "name": "VentureBeat — AI",             "url": "https://venturebeat.com/category/ai/feed/",    "category_id": 31, "category": "AI – Trí tuệ Nhân tạo", "flow": "tech" },
-  { "name": "MIT Technology Review",        "url": "https://www.technologyreview.com/feed/",       "category_id": 31, "category": "AI – Trí tuệ Nhân tạo", "flow": "tech" },
-  { "name": "OpenAI Blog",                  "url": "https://openai.com/blog/rss.xml",              "category_id": 31, "category": "AI – Trí tuệ Nhân tạo", "flow": "tech" },
-  { "name": "Google DeepMind",             "url": "https://deepmind.google/blog/rss.xml",         "category_id": 31, "category": "AI – Trí tuệ Nhân tạo", "flow": "tech" },
-  { "name": "Hugging Face Blog",            "url": "https://huggingface.co/blog/feed.xml",         "category_id": 31, "category": "AI – Trí tuệ Nhân tạo", "flow": "tech" }
+  { "name": "VentureBeat — AI",             "url": "https://venturebeat.com/category/ai/feed/",              "category_id": 31, "category": "AI – Trí tuệ Nhân tạo", "flow": "tech" },
+  { "name": "MIT Technology Review",        "url": "https://www.technologyreview.com/feed/",                 "category_id": 31, "category": "AI – Trí tuệ Nhân tạo", "flow": "tech" },
+  { "name": "OpenAI Blog",                  "url": "https://openai.com/blog/rss.xml",                        "category_id": 31, "category": "AI – Trí tuệ Nhân tạo", "flow": "tech" },
+  { "name": "Google DeepMind",              "url": "https://deepmind.google/blog/rss.xml",                   "category_id": 31, "category": "AI – Trí tuệ Nhân tạo", "flow": "tech" },
+  { "name": "Hugging Face Blog",            "url": "https://huggingface.co/blog/feed.xml",                   "category_id": 31, "category": "AI – Trí tuệ Nhân tạo", "flow": "tech" },
+  { "name": "Marketing AI Institute",       "url": "https://www.marketingaiinstitute.com/blog/rss.xml",      "category_id": 31, "category": "AI – Trí tuệ Nhân tạo", "flow": "marketing" }
 ]

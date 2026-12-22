@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Shared helpers for 2BKIN News Radar (RSS -> GPT-4.1 -> Telegram duyệt 1-chạm -> WordPress)."""
-import os, json, re, ssl, html, hashlib, base64, urllib.request, urllib.error
+import os, json, re, ssl, html, time, hashlib, base64, urllib.request, urllib.error
 import xml.etree.ElementTree as ET
 from email.utils import parsedate_to_datetime
 from pathlib import Path
@@ -298,6 +298,31 @@ def _wp_cfg():
 def _wp_auth(user, pw):
     return "Basic " + base64.b64encode(f"{user}:{pw}".encode()).decode()
 
+def wp_post(url, data, headers, tries=3, found=None):
+    """POST tới WP. Host đôi lúc trả 200 nhưng không phải JSON (hoặc rớt kết nối/5xx) → ghi log, thử lại.
+    found(): trước khi thử lại, kiểm xem lần trước đã tạo xong chưa để không tạo trùng."""
+    code, resp = 0, ""
+    for i in range(tries):
+        code, resp = http(url, data, headers)
+        try:
+            if isinstance(json.loads(resp), dict) and code and code < 500: return code, resp
+        except ValueError: pass
+        print(f"   ⚠️ WP trả lạ (lần {i+1}/{tries}): mã {code}, dài {len(resp)}, đầu: {resp[:200]!r}")
+        if i + 1 == tries: break
+        time.sleep(8 * (i + 1))
+        old = found() if found else None
+        if old: return 200, json.dumps(old)
+    return (0 if code < 400 else code), resp or "WP trả rỗng"
+
+def _find_post(wp_url, user, pw, slug):
+    """Bài đã tạo ở lần gửi trước (nếu có), tìm theo slug."""
+    code, resp = http(f"{wp_url}/wp-json/wp/v2/posts?slug={slug}&status=any&context=edit&_fields=id,link&nc={int(time.time())}",
+                      headers={"Authorization": _wp_auth(user, pw)})
+    try:
+        hits = json.loads(resp) if code == 200 else []
+        return hits[0] if isinstance(hits, list) and hits else None
+    except ValueError: return None
+
 def wp_upload_bytes(data, ctype, slug, alt="", caption=""):
     """Upload bytes ảnh lên WP media. Trả (media_id, local_url) hoặc (None, '')."""
     if not data: return None, ""
@@ -306,10 +331,11 @@ def wp_upload_bytes(data, ctype, slug, alt="", caption=""):
     if "image" not in ctype: ctype = "image/jpeg"
     ext = {"image/jpeg":"jpg","image/png":"png","image/webp":"webp","image/gif":"gif"}.get(ctype, "jpg")
     fname = f"{slug[:60] or 'news'}.{ext}"
-    code, resp = http(f"{wp_url}/wp-json/wp/v2/media", data=data, headers={
+    code, resp = wp_post(f"{wp_url}/wp-json/wp/v2/media", data, {
         "Authorization": _wp_auth(user, pw), "Content-Type": ctype,
         "Content-Disposition": f'attachment; filename="{fname}"'})
-    if code not in (200,201): return None, ""
+    if code not in (200,201):
+        print("   ⚠️ gửi ảnh lên WP lỗi:", code, resp[:200].replace("\n", " ")); return None, ""
     m = json.loads(resp); mid = m.get("id"); src = m.get("source_url","")
     if mid and (alt or caption):
         http(f"{wp_url}/wp-json/wp/v2/media/{mid}",
@@ -355,5 +381,6 @@ def wp_publish(draft, status="publish"):
         "status": status, "categories":[draft["category_id"]],
     }
     if featured: payload["featured_media"] = featured
-    return http(f"{wp_url}/wp-json/wp/v2/posts", json.dumps(payload).encode(),
-                {"Authorization": _wp_auth(user, pw), "Content-Type":"application/json"})
+    return wp_post(f"{wp_url}/wp-json/wp/v2/posts", json.dumps(payload).encode(),
+                   {"Authorization": _wp_auth(user, pw), "Content-Type":"application/json"},
+                   found=lambda: _find_post(wp_url, user, pw, draft["slug"]))

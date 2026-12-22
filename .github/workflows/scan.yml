@@ -1,7 +1,7 @@
 name: News Radar — Scan
 on:
   schedule:
-    - cron: "0 * * * *"      # mỗi giờ (UTC). Đổi tần suất tại đây.
+    - cron: "17 * * * *"     # phút 17 mỗi giờ (tránh đầu giờ GitHub quá tải, hay bỏ lượt).
   workflow_dispatch:
 
 permissions:

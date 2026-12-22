@@ -9,7 +9,7 @@ sinh hàng trăm bài + đốt tiền OpenAI. Mỗi run xử lý tối đa MAX_N
 import json, os, time
 from common import (ROOT, STATE_DIR, SEEN_FILE, DRAFT_DIR, MAX_NEW_PER_RUN, IMAGE_MODE, TG_CHAT,
                     feed_items, gpt_rewrite, build_content, tg_send_draft, tg, wp_publish,
-                    og_image, is_good_image, load_json, save_json)
+                    og_image, is_good_image, load_json, save_json, article_text)
 
 feeds = json.loads((ROOT / "feeds.json").read_text())
 seen = load_json(SEEN_FILE, {})            # {feed_url: [ids...]}
@@ -53,8 +53,11 @@ print(f"\n➡️  Tổng tin mới: {len(candidates)} | xử lý run này: {len(
 processed = 0
 for f, it in todo:
     try:
-        art = gpt_rewrite(it["title"], it["link"], it["summary"], f["category"], f["flow"])
-        raw_img = it.get("image") or og_image(it["link"])
+        full = article_text(it["link"])
+        body = full if len(full) > len(it["summary"]) + 300 else it["summary"]
+        print(f"   📄 đưa AI: {'toàn bài' if body is full else 'chỉ tóm tắt RSS'} ({len(body)} ký tự)")
+        art = gpt_rewrite(it["title"], it["link"], body, f["category"], f["flow"])
+        raw_img = "" if IMAGE_MODE == "ai" else (it.get("image") or og_image(it["link"]))
         use_orig = IMAGE_MODE in ("hybrid", "original") and is_good_image(raw_img)
         image = raw_img if use_orig else ""
         want_ai = (not image) and IMAGE_MODE in ("hybrid", "ai")

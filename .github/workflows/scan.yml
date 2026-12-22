@@ -32,7 +32,9 @@ jobs:
           AUTO_PUBLISH: ${{ vars.AUTO_PUBLISH || '1' }}
           AUTO_MAX_PER_DAY: ${{ vars.AUTO_MAX_PER_DAY || '3' }}
           PUBLISH_STATUS: ${{ vars.PUBLISH_STATUS || 'publish' }}
-          IMAGE_MODE: ${{ vars.IMAGE_MODE || 'hybrid' }}
+          IMAGE_MODE: ${{ vars.IMAGE_MODE || 'ai' }}
+          EXTRA_IMAGES: ${{ vars.EXTRA_IMAGES || '2' }}
+          IMAGE_QUALITY: ${{ vars.IMAGE_QUALITY || 'medium' }}
         run: python radar_scan.py
       - name: Commit state
         run: |

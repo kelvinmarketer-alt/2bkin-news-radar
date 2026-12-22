@@ -103,7 +103,8 @@ def gen_ai_image(title, focus_kw=""):
               f"Absolutely NO text, NO words, NO letters, NO logos, NO watermark.")
     for model in [IMAGE_GEN_MODEL] + [m for m in IMAGE_MODEL_FALLBACKS if m != IMAGE_GEN_MODEL]:
         body = {"model": model, "prompt": prompt, "n": 1, "size": IMAGE_SIZE}
-        if model.startswith("gpt-image"): body["quality"] = IMAGE_QUALITY
+        if model.startswith("gpt-image"):     # WebP nén: nhẹ hơn PNG nhiều, trang tải nhanh
+            body.update(quality=IMAGE_QUALITY, output_format="webp", output_compression=80)
         code, resp = http("https://api.openai.com/v1/images/generations", json.dumps(body).encode(),
                           {"Authorization": f"Bearer {OPENAI_KEY}", "Content-Type":"application/json"}, timeout=180)
         if code == 200 or "does not exist" not in resp: break
@@ -115,7 +116,8 @@ def gen_ai_image(title, focus_kw=""):
         item = json.loads(resp)["data"][0]
         if item.get("b64_json"):
             import base64 as _b64
-            return _b64.b64decode(item["b64_json"]), "image/png"
+            data = _b64.b64decode(item["b64_json"])
+            return data, ("image/webp" if data[8:12] == b"WEBP" else "image/png")
         if item.get("url"):                       # dall-e-3 trả URL -> tải về
             c, data, ctype = http_bytes(item["url"])
             if c == 200 and data: return data, (ctype or "image/png")

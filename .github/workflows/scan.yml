@@ -26,6 +26,12 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           MAX_NEW_PER_RUN: ${{ vars.MAX_NEW_PER_RUN || '5' }}
+          WP_URL: ${{ secrets.WP_URL }}
+          WP_USER: ${{ secrets.WP_USER }}
+          WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
+          AUTO_PUBLISH: ${{ vars.AUTO_PUBLISH || '1' }}
+          AUTO_MAX_PER_DAY: ${{ vars.AUTO_MAX_PER_DAY || '3' }}
+          PUBLISH_STATUS: ${{ vars.PUBLISH_STATUS || 'publish' }}
           IMAGE_MODE: ${{ vars.IMAGE_MODE || 'hybrid' }}
         run: python radar_scan.py
       - name: Commit state

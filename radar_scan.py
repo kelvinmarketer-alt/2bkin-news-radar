@@ -7,8 +7,8 @@ Lần chạy ĐẦU mỗi feed: chỉ ghi nhận baseline (đánh dấu đã th�
 sinh hàng trăm bài + đốt tiền OpenAI. Mỗi run xử lý tối đa MAX_NEW_PER_RUN tin mới nhất.
 """
 import json, os, time
-from common import (ROOT, SEEN_FILE, DRAFT_DIR, MAX_NEW_PER_RUN, IMAGE_MODE,
-                    feed_items, gpt_rewrite, build_content, tg_send_draft,
+from common import (ROOT, STATE_DIR, SEEN_FILE, DRAFT_DIR, MAX_NEW_PER_RUN, IMAGE_MODE, TG_CHAT,
+                    feed_items, gpt_rewrite, build_content, tg_send_draft, tg, wp_publish,
                     og_image, is_good_image, load_json, save_json)
 
 feeds = json.loads((ROOT / "feeds.json").read_text())
@@ -18,6 +18,13 @@ baseline_feeds = 0
 # Chỉ lấy tin còn mới (mặc định ≤3 ngày): tránh dồn tin cũ khi bật lại sau thời gian dài; tin không rõ ngày cũng bỏ.
 MAX_AGE_DAYS = float(os.environ.get("MAX_AGE_DAYS") or 3)
 MIN_TS = time.time() - MAX_AGE_DAYS * 86400
+# TỰ ĐĂNG (sếp chốt 22/12/2026: không cần duyệt). AUTO_PUBLISH=0 để quay lại duyệt tay qua Telegram.
+# Trần AUTO_MAX_PER_DAY bài/24 giờ để không đăng dồn (tốt cho SEO, tránh bị coi là spam).
+AUTO_PUBLISH = os.environ.get("AUTO_PUBLISH", "1") != "0"
+AUTO_MAX_PER_DAY = int(os.environ.get("AUTO_MAX_PER_DAY") or 3)
+PUBLISH_STATUS = os.environ.get("PUBLISH_STATUS") or "publish"
+PUB_FILE = STATE_DIR / "published.json"
+published = [t for t in load_json(PUB_FILE, []) if t > time.time() - 86400]
 
 for f in feeds:
     items = feed_items(f["url"])
@@ -36,7 +43,11 @@ for f in feeds:
 
 # Mới nhất trước, giới hạn theo run
 candidates.sort(key=lambda x: x[1]["ts"], reverse=True)
-todo = candidates[:MAX_NEW_PER_RUN]
+budget = MAX_NEW_PER_RUN
+if AUTO_PUBLISH:
+    budget = min(MAX_NEW_PER_RUN, AUTO_MAX_PER_DAY - len(published))
+    print(f"📅 Tự đăng: đã đăng {len(published)}/{AUTO_MAX_PER_DAY} bài trong 24h qua")
+todo = candidates[:max(budget, 0)]
 print(f"\n➡️  Tổng tin mới: {len(candidates)} | xử lý run này: {len(todo)} | baseline feeds: {baseline_feeds}")
 
 processed = 0
@@ -57,6 +68,19 @@ for f, it in todo:
         }
         print("   🖼️", "ảnh gốc" if image else ("AI sẽ tạo khi duyệt ✅" if want_ai else "không ảnh"))
         save_json(DRAFT_DIR / f"{it['id']}.json", draft)
+        if AUTO_PUBLISH:
+            c, wresp = wp_publish(draft, PUBLISH_STATUS)
+            if c in (200, 201):
+                link = json.loads(wresp).get("link", "")
+                print("✅ TỰ ĐĂNG:", art["meta_title"], "->", link)
+                tg("sendMessage", {"chat_id": TG_CHAT, "disable_web_page_preview": False,
+                                   "text": f"✅ Radar đã tự đăng — {draft['meta_title']}\n📂 {draft['category']}\n🔗 {link}"})
+                (DRAFT_DIR / f"{it['id']}.json").unlink(missing_ok=True)
+                seen.setdefault(f["url"], []).append(it["id"])
+                published.append(time.time())
+                processed += 1
+                continue
+            print("⚠️ đăng WP lỗi", c, wresp[:200].replace("\n", " "), "→ chuyển sang duyệt tay qua Telegram")
         code, resp = tg_send_draft(draft, art)
         ok = '"ok":true' in resp.replace(" ","")
         print(("✅" if ok else "⚠️"), "gửi TG:", art["meta_title"])
@@ -72,4 +96,5 @@ for f, it in todo:
 # giữ state gọn (200 id gần nhất/feed)
 for u in seen: seen[u] = seen[u][-200:]
 save_json(SEEN_FILE, seen)
+save_json(PUB_FILE, published)
 print(f"\n💾 Đã lưu state. Bài đã đẩy duyệt: {processed}")

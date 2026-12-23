@@ -52,3 +52,4 @@ set -a; source .env; set +a
 python radar_scan.py      # quét + đẩy Telegram
 python radar_approve.py   # bắt nút + đăng
 ```
+- **Ảnh (chốt 23/12/2026): dùng nguyên ảnh của bài gốc, không dùng ảnh AI.** `anh_goc.py` lấy mọi ảnh trong bài (tối đa 20), bỏ logo/avatar/ảnh bài liên quan, nén WebP rồi tải lên WP, đặt gần đoạn tương ứng, dưới mỗi ảnh ghi "Nguồn ảnh: tác giả / link bài gốc". Bài gốc không có ảnh → bỏ, lấy tin kế. Đổi lại ảnh AI: biến repo `IMAGE_MODE=ai`.

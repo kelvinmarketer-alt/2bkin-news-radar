@@ -27,7 +27,7 @@ jobs:
           WP_USER: ${{ secrets.WP_USER }}
           WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          IMAGE_MODE: ${{ vars.IMAGE_MODE || 'ai' }}
+          IMAGE_MODE: ${{ vars.IMAGE_MODE || 'original' }}
           EXTRA_IMAGES: ${{ vars.EXTRA_IMAGES || '2' }}
           IMAGE_QUALITY: ${{ vars.IMAGE_QUALITY || 'medium' }}
           IMAGE_GEN_MODEL: ${{ vars.IMAGE_GEN_MODEL || 'gpt-image-1' }}

@@ -30,13 +30,13 @@ TG_TOKEN   = env("TELEGRAM_BOT_TOKEN")
 TG_CHAT    = str(env("TELEGRAM_CHAT_ID") or "")
 MAX_NEW_PER_RUN = int(env("MAX_NEW_PER_RUN", "5"))
 MAX_ITEMS_PER_FEED = int(env("MAX_ITEMS_PER_FEED", "40"))  # chỉ xét N tin mới nhất/feed
-IMAGE_MODE = env("IMAGE_MODE", "ai")                       # ai (mặc định) | hybrid | original
+IMAGE_MODE = env("IMAGE_MODE") or "original"               # original (mặc định: mọi ảnh của bài gốc, ghi nguồn) | hybrid | ai
 EXTRA_IMAGES = int(env("EXTRA_IMAGES") or 2)               # số ảnh AI chèn giữa bài
 IMAGE_QUALITY = env("IMAGE_QUALITY") or "medium"            # gpt-image-1: low | medium | high (giá tăng dần)
 IMAGE_GEN_MODEL = env("IMAGE_GEN_MODEL") or "gpt-image-2"  # gpt-image-1 đã bị OpenAI gỡ
 IMAGE_MODEL_FALLBACKS = ["gpt-image-1.5", "gpt-image-1-mini"]  # thử lần lượt khi model trên không có
 IMAGE_SIZE = env("IMAGE_SIZE", "1536x1024")   # gpt-image-1: 1536x1024|1024x1024; dall-e-3: 1792x1024
-BAD_IMG_PAT = re.compile(r"(userpics|avatar|gravatar|/logo|favicon|icon|sprite|feedburner|doubleclick|1x1|pixel|\.svg)", re.I)
+BAD_IMG_PAT = re.compile(r"(userpics|avatar|gravatar|/logo|favicon|(?<![a-z])icons?(?![a-z])|sprite|feedburner|doubleclick|1x1|pixel|\.svg)", re.I)
 
 # ---------- http ----------
 def http(url, data=None, headers=None, timeout=70):
@@ -226,15 +226,21 @@ TRẢ VỀ DUY NHẤT JSON: meta_title (TUYỆT ĐỐI <=60 ký tự), meta_desc
 
 YMYL_NOTE = "- ĐÂY LÀ NỘI DUNG TÀI CHÍNH (YMYL): không khuyến nghị mua/bán cụ thể, không hứa lợi nhuận; chỉ phân tích + nêu rủi ro + trích nguồn số liệu.\n"
 
+ANH_NOTE = """
+ẢNH: trong nội dung bài nguồn có các mốc [[ANH_n]] kèm mô tả. Trong content_html, đặt lại MỖI mốc đúng 1 lần, viết y nguyên [[ANH_n]] trên dòng riêng giữa hai khối (không đặt trong <p>, <li>, <table>), ngay sau đoạn nói về nội dung ảnh đó. Không tự viết thẻ <img>.
+Trả thêm field "anh": object, khoá là số n, giá trị là mô tả ảnh bằng tiếng Việt dưới 100 ký tự, chỉ dựa trên mô tả đã cho; không rõ ảnh là gì thì để chuỗi rỗng.
+"""
+
 def gpt_rewrite(source_title, source_link, source_body, category_name, flow):
     system = SYSTEM_TMPL.format(ymyl=YMYL_NOTE if flow == "finance" else "")
     user = (f"TIN NGUỒN (chuyên mục {category_name}):\nTiêu đề: {source_title}\n"
             f"Link nguồn: {source_link}\nNội dung bài nguồn:\n<<<\n{source_body}\n>>>\n\n"
-            f"Viết bài phân tích gốc cho doanh nghiệp Việt theo đúng chuẩn trên. Trả về JSON.")
+            f"Viết bài phân tích gốc cho doanh nghiệp Việt theo đúng chuẩn trên. Trả về JSON."
+            + (ANH_NOTE if "[[ANH_" in source_body else ""))
     payload = json.dumps({
         "model": MODEL,
         "messages":[{"role":"system","content":system},{"role":"user","content":user}],
-        "temperature":0.8, "response_format":{"type":"json_object"}, "max_tokens":4000,
+        "temperature":0.8, "response_format":{"type":"json_object"}, "max_tokens":7000,
     }).encode()
     code, resp = http("https://api.openai.com/v1/chat/completions", payload,
                       {"Authorization":f"Bearer {OPENAI_KEY}","Content-Type":"application/json"})
@@ -353,18 +359,44 @@ def _figure(src, caption_html, alt):
     return (f'<figure class="wp-block-image size-large"><img src="{src}" alt="{md_strip(alt)}"/>'
             f'<figcaption>{caption_html}</figcaption></figure>\n')
 
+def _chen_anh_goc(content, draft):
+    """Tải ảnh bài gốc lên WP, thay mốc <!--ANH_n--> bằng ảnh + dòng nguồn. Trả (content, id ảnh đại diện)."""
+    from anh_goc import tai_anh
+    featured, n = None, 0
+    ten = html.escape(draft.get("source_name") or "bài gốc")
+    link = html.escape(draft.get("source_link", ""), quote=True)
+    for a in draft["images"]:
+        mo_ta = md_strip(a.get("mo_ta") or "")
+        alt = mo_ta or md_strip(a.get("alt") or "") or draft["meta_title"]
+        cap = (html.escape(mo_ta).rstrip(".") + ". " if mo_ta else "") + "Nguồn ảnh: " \
+            + (html.escape(a["credit"]) + " / " if a.get("credit") else "") \
+            + f'<a href="{link}" rel="noopener" target="_blank">{ten}</a>'
+        data, ctype = tai_anh(a["url"])
+        mid, src = wp_upload_bytes(data, ctype, f"{draft['slug'][:50]}-{a['so']}", alt=alt, caption=cap)
+        fig = _figure(src, cap, alt) if src else ""
+        content = content.replace(f"<!--ANH_{a['so']}-->", fig)
+        if src: n += 1; featured = featured or mid
+    print(f"   🖼️ ảnh bài gốc: đã chèn {n}/{len(draft['images'])}")
+    return content, featured
+
 def wp_publish(draft, status="publish"):
-    """Đăng bài. Ảnh: hybrid (ảnh gốc nếu có) hoặc AI fallback. Set featured_media."""
+    """Đăng bài. Ảnh: mọi ảnh của bài gốc (original), hoặc 1 ảnh gốc/ảnh AI (hybrid, ai). Set featured_media."""
     wp_url, user, pw = _wp_cfg()
     content = draft["content_html"]; featured = None
     orig = draft.get("image")            # đã lọc is_good_image ở scan
-    if orig:                              # --- dùng ảnh gốc ---
+    if IMAGE_MODE == "original" and not draft.get("images") and not orig:   # bản nháp cũ (thời ảnh AI) được bấm duyệt
+        from anh_goc import lay_bai, dat_moc
+        _, anh = lay_bai(draft.get("source_link", ""))
+        if anh: content = dat_moc(content, anh); draft = dict(draft, images=anh)
+    if draft.get("images"):               # --- mọi ảnh của bài gốc ---
+        content, featured = _chen_anh_goc(content, draft)
+    elif orig:                              # --- dùng ảnh gốc ---
         cap = f'Ảnh: <a href="{draft.get("source_link","")}" rel="noopener">{draft.get("source_name","nguồn gốc")}</a>'
         mid, local = wp_upload_media(orig, draft["slug"], alt=draft["meta_title"], caption=cap)
         if mid:
             featured = mid
             if local: content = content.replace(orig, local)
-    elif draft.get("want_ai"):           # --- AI tạo ảnh ---
+    elif draft.get("want_ai") and IMAGE_MODE != "original":   # --- AI tạo ảnh ---
         data, ctype = gen_ai_image(draft["meta_title"], draft.get("focus_keyword",""))
         if data:
             cap = "Ảnh minh hoạ: AI tạo (2BKIN)"
@@ -373,8 +405,8 @@ def wp_publish(draft, status="publish"):
                 featured = mid
                 content = _figure(src, cap, draft["meta_title"]) + content
         content = add_inline_images(content, draft)
-    if draft.get("want_ai") and not featured:      # không đăng bài trắng ảnh
-        return 0, "Không tạo được ảnh AI (xem log)"
+    if (draft.get("want_ai") or draft.get("images")) and not featured:      # không đăng bài trắng ảnh
+        return 0, "Không có ảnh cho bài (xem log)"
     payload = {
         "title": draft["meta_title"], "content": content,
         "excerpt": draft["meta_description"], "slug": draft["slug"],

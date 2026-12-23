@@ -9,8 +9,9 @@ sinh hàng trăm bài + đốt tiền OpenAI. Mỗi run xử lý tối đa MAX_N
 import json, os, time
 from common import (ROOT, STATE_DIR, SEEN_FILE, DRAFT_DIR, MAX_NEW_PER_RUN, IMAGE_MODE, TG_CHAT,
                     feed_items, gpt_rewrite, build_content, tg_send_draft, tg, wp_publish,
-                    og_image, is_good_image, load_json, save_json, article_text)
+                    og_image, is_good_image, load_json, save_json, article_text, strip_html)
 from lich_dang import dem_hom_nay, suat_dang
+from anh_goc import lay_bai, dat_moc
 
 feeds = json.loads((ROOT / "feeds.json").read_text())
 seen = load_json(SEEN_FILE, {})            # {feed_url: [ids...]}
@@ -52,29 +53,44 @@ if AUTO_PUBLISH:
     suat = suat_dang(published, now, NGUON, AUTO_MAX_PER_DAY, KHUNG)
     budget = min(MAX_NEW_PER_RUN, suat)
     print(f"📅 Tự đăng: hôm nay đã đăng {dem_hom_nay(published, now)}/{AUTO_MAX_PER_DAY} bài | gọi từ: {NGUON} | còn suất lúc này: {suat}")
-todo = candidates[:max(budget, 0)]
-print(f"\n➡️  Tổng tin mới: {len(candidates)} | xử lý run này: {len(todo)} | baseline feeds: {baseline_feeds}")
+todo = candidates[:budget + 10] if budget > 0 else []   # dư vài tin để thay tin không có ảnh
+con = max(budget, 0)
+print(f"\n➡️  Tổng tin mới: {len(candidates)} | xử lý run này: {con} | baseline feeds: {baseline_feeds}")
 
 processed = 0
 for f, it in todo:
+    if con <= 0: break
     try:
-        full = article_text(it["link"])
+        anh = []
+        if IMAGE_MODE == "original":
+            full, anh = lay_bai(it["link"], it.get("image"))
+            if not anh:                    # sếp không dùng ảnh AI → bỏ tin không có ảnh, lấy tin kế
+                print("⏭️ bỏ (bài gốc không có ảnh dùng được):", it["title"][:70])
+                seen.setdefault(f["url"], []).append(it["id"]); continue
+            print(f"   🖼️ bài gốc có {len(anh)} ảnh")
+        else:
+            full = article_text(it["link"])
+        con -= 1
         body = full if len(full) > len(it["summary"]) + 300 else it["summary"]
         print(f"   📄 đưa AI: {'toàn bài' if body is full else 'chỉ tóm tắt RSS'} ({len(body)} ký tự)")
         art = gpt_rewrite(it["title"], it["link"], body, f["category"], f["flow"])
-        raw_img = "" if IMAGE_MODE == "ai" else (it.get("image") or og_image(it["link"]))
-        use_orig = IMAGE_MODE in ("hybrid", "original") and is_good_image(raw_img)
+        if anh:
+            mo_ta = art.get("anh") if isinstance(art.get("anh"), dict) else {}
+            for a in anh: a["mo_ta"] = strip_html(str(mo_ta.get(str(a["so"])) or ""))[:140]
+            art["content_html"] = dat_moc(art["content_html"], anh)
+        raw_img = "" if IMAGE_MODE in ("ai", "original") else (it.get("image") or og_image(it["link"]))
+        use_orig = IMAGE_MODE == "hybrid" and is_good_image(raw_img)
         image = raw_img if use_orig else ""
         want_ai = (not image) and IMAGE_MODE in ("hybrid", "ai")
         draft = {
             "id": it["id"], "category_id": f["category_id"], "category": f["category"],
             "source_name": f["name"], "source_title": it["title"], "source_link": it["link"],
-            "image": image, "want_ai": want_ai,
+            "image": image, "want_ai": want_ai, "images": anh,
             "meta_title": art["meta_title"], "meta_description": art["meta_description"],
             "slug": art["slug"], "focus_keyword": art.get("focus_keyword",""),
             "content_html": build_content(art, image, f["name"], it["link"]),
         }
-        print("   🖼️", "ảnh gốc" if image else ("AI sẽ tạo khi duyệt ✅" if want_ai else "không ảnh"))
+        print("   🖼️", f"{len(anh)} ảnh bài gốc" if anh else "ảnh gốc" if image else ("AI sẽ tạo khi duyệt ✅" if want_ai else "không ảnh"))
         save_json(DRAFT_DIR / f"{it['id']}.json", draft)
         if AUTO_PUBLISH:
             c, wresp = wp_publish(draft, PUBLISH_STATUS)

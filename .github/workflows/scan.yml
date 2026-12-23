@@ -39,7 +39,7 @@ jobs:
           RADAR_KHUNG: ${{ vars.RADAR_KHUNG || '8,12,19' }}
           AUTO_MAX_PER_DAY: ${{ vars.AUTO_MAX_PER_DAY || '3' }}
           PUBLISH_STATUS: ${{ vars.PUBLISH_STATUS || 'publish' }}
-          IMAGE_MODE: ${{ vars.IMAGE_MODE || 'ai' }}
+          IMAGE_MODE: ${{ vars.IMAGE_MODE || 'original' }}
           EXTRA_IMAGES: ${{ vars.EXTRA_IMAGES || '2' }}
           IMAGE_QUALITY: ${{ vars.IMAGE_QUALITY || 'medium' }}
         run: python radar_scan.py

@@ -9,7 +9,7 @@ sinh hàng trăm bài + đốt tiền OpenAI. Mỗi run xử lý tối đa MAX_N
 import json, os, time
 from common import (ROOT, STATE_DIR, SEEN_FILE, DRAFT_DIR, MAX_NEW_PER_RUN, IMAGE_MODE, TG_CHAT,
                     feed_items, gpt_rewrite, build_content, tg_send_draft, tg, wp_publish,
-                    og_image, is_good_image, load_json, save_json, article_text, strip_html)
+                    og_image, is_good_image, load_json, save_json, article_text, strip_html, nhap_trong_bai)
 from lich_dang import dem_hom_nay, suat_dang
 from anh_goc import lay_bai, dat_moc
 
@@ -74,6 +74,14 @@ for f, it in todo:
         body = full if len(full) > len(it["summary"]) + 300 else it["summary"]
         print(f"   📄 đưa AI: {'toàn bài' if body is full else 'chỉ tóm tắt RSS'} ({len(body)} ký tự)")
         art = gpt_rewrite(it["title"], it["link"], body, f["category"], f["flow"])
+        sot = nhap_trong_bai(art)
+        if sot:                            # bài đăng thẳng nên không được sót ghi chú nháp → viết lại 1 lần, vẫn còn thì bỏ tin
+            print("   ✍️ còn ghi chú nháp, viết lại:", sot)
+            art = gpt_rewrite(it["title"], it["link"], body, f["category"], f["flow"])
+            sot = nhap_trong_bai(art)
+        if sot:
+            print("⏭️ bỏ (viết lại vẫn còn ghi chú nháp):", it["title"][:70], "|", sot)
+            seen.setdefault(f["url"], []).append(it["id"]); con += 1; continue
         if anh:
             mo_ta = art.get("anh") if isinstance(art.get("anh"), dict) else {}
             for a in anh: a["mo_ta"] = strip_html(str(mo_ta.get(str(a["so"])) or ""))[:140]

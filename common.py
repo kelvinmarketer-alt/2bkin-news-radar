@@ -216,7 +216,8 @@ CHUẨN BẮT BUỘC:
 - content_html MỞ ĐẦU bằng <p><strong>...</strong></p> là đoạn tóm tắt-trả lời thẳng 45–60 từ (KHÔNG ghi nhãn "TL;DR").
 - Mỗi <h2> là 1 câu hỏi, có đoạn trả lời tự đóng ngay dưới. Có ít nhất 1 <table> so sánh và 1 mục FAQ (4–5 câu) — FAQ trả về ở field faq.
 - Giọng chuyên gia ngôi "tôi/bên tôi", dám nêu quan điểm, dám chê. KHÔNG kết bằng "Tóm lại/Hy vọng/Trên đây".
-- KHÔNG bịa số liệu/nghiên cứu. Cần số chưa chắc → ghi [CẦN SỐ THẬT: ...].
+- KHÔNG bịa số liệu/nghiên cứu. Bài nguồn không có số thì viết nhận định bằng lời, không nêu số.
+- Bài được ĐĂNG THẲNG cho khách đọc: TUYỆT ĐỐI không để lại ghi chú nháp, chỗ trống cần điền hay chữ trong ngoặc vuông (kiểu [CẦN SỐ...], [bổ sung sau], XX%), kể cả trong bảng.
 - CẮT SẠCH từ sáo: "Bên cạnh đó","Tuy nhiên"(lạm dụng),"Hơn nữa","đóng vai trò quan trọng","góp phần","trong thời đại số","giải pháp toàn diện","tối ưu hóa"(rỗng),"đột phá","bứt phá","đồng hành cùng doanh nghiệp","uy tín hàng đầu","chuyên nghiệp"(sáo).
 - Chèn 1–2 link nội bộ tự nhiên tới dịch vụ 2BKIN khi hợp ngữ cảnh (vd <a href="https://2bkin.io.vn/dich-vu/#automation">tự động hoá</a>, <a href="https://2bkin.io.vn/dich-vu/">dịch vụ 2BKIN</a>).
 - Cuối bài: 1 dòng 'Nguồn: <a href="LINK">tên nguồn</a>' + author block: "Trịnh Quang — Leader Digital Marketing, 2BKIN".
@@ -273,6 +274,25 @@ def build_content(art, image="", source_name="", source_link=""):
 
 def md_strip(s):
     return re.sub(r'["<>]', "", s or "")
+
+def ghi_chu_nhap(*doan):
+    """Tìm ghi chú nháp AI để sót ([CẦN SỐ THẬT: ...], [bổ sung sau], XX%). Trả đoạn đầu tiên thấy, hoặc ''.
+    Bỏ qua mốc ảnh [[ANH_n]], dấu lược [...] và chú thích số [1]."""
+    for d in doan:
+        d = re.sub(r"<script.*?</script>|<!--.*?-->|\[\[\s*ANH_\d+\s*\]\]", " ", str(d or ""), flags=re.S | re.I)
+        d = html.unescape(re.sub(r"<[^>]+>", " ", d))
+        m = re.search(r"\[[^\[\]]*[^\W\d_]{2,}[^\[\]]*\]|\bX{2,}\s?(?:%|tỷ|triệu|nghìn|đồng)", d)
+        if m: return m.group(0)[:120]
+    return ""
+
+def nhap_trong_bai(art):
+    faq = [x for f in art.get("faq") or [] if isinstance(f, dict) for x in (f.get("q"), f.get("a"))]
+    return ghi_chu_nhap(art.get("meta_title"), art.get("meta_description"), art.get("content_html"), *faq)
+
+def mo_ta_that(alt):
+    """alt của ảnh gốc chỉ dùng khi là câu mô tả; tên file (grammr-crop, IMG_2031.jpg) → ''."""
+    alt = md_strip(alt).strip()
+    return alt if len(alt.split()) >= 3 and not re.search(r"\.(jpe?g|png|webp|gif|avif)$", alt, re.I) else ""
 
 # ---------- Telegram ----------
 def tg(method, payload):
@@ -367,7 +387,7 @@ def _chen_anh_goc(content, draft):
     link = html.escape(draft.get("source_link", ""), quote=True)
     for a in draft["images"]:
         mo_ta = md_strip(a.get("mo_ta") or "")
-        alt = mo_ta or md_strip(a.get("alt") or "") or draft["meta_title"]
+        alt = mo_ta or mo_ta_that(a.get("alt")) or draft["meta_title"]
         cap = (html.escape(mo_ta).rstrip(".") + ". " if mo_ta else "") + "Nguồn ảnh: " \
             + (html.escape(a["credit"]) + " / " if a.get("credit") else "") \
             + f'<a href="{link}" rel="noopener" target="_blank">{ten}</a>'
@@ -381,6 +401,9 @@ def _chen_anh_goc(content, draft):
 
 def wp_publish(draft, status="publish"):
     """Đăng bài. Ảnh: mọi ảnh của bài gốc (original), hoặc 1 ảnh gốc/ảnh AI (hybrid, ai). Set featured_media."""
+    sot = ghi_chu_nhap(draft["meta_title"], draft["meta_description"], draft["content_html"])
+    if sot and status in ("publish", "future"):          # chốt chặn cuối: không đưa ghi chú nháp lên web
+        return 0, f"Bài còn ghi chú nháp: {sot}"
     wp_url, user, pw = _wp_cfg()
     content = draft["content_html"]; featured = None
     orig = draft.get("image")            # đã lọc is_good_image ở scan

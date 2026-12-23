@@ -8,7 +8,7 @@ tai_anh(url)  → (bytes, content_type) đã nén WebP, rộng tối đa 1600px.
 """
 import io, re
 from urllib.parse import urljoin, urlparse, parse_qs, unquote
-from common import http, http_bytes, is_good_image
+from common import http, http_bytes, is_good_image, mo_ta_that
 
 TOI_DA_ANH = 20                 # chốt an toàn cho bài quá nhiều ảnh
 RONG_TOI_THIEU, CAO_TOI_THIEU = 300, 150
@@ -197,7 +197,7 @@ def lay_bai(url, anh_rss="", gioi_han=30000):
         if isinstance(x, str):
             if dai + len(x) > gioi_han: break
             chu.append(x); dai += len(x)
-        elif x.get("so", 1) > 1: chu.append(f"[[ANH_{x['so']}]] ({x['alt'] or 'không có mô tả'})")
+        elif x.get("so", 1) > 1: chu.append(f"[[ANH_{x['so']}]] ({mo_ta_that(x['alt']) or 'không có mô tả'})")
     return "\n".join(chu), kq
 
 

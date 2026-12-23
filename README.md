@@ -40,7 +40,7 @@ GitHub Actions không host webhook được, nên nút duyệt bắt bằng **cr
 ## An toàn & lưu ý
 - **Lần đầu = baseline**: không viết bài cũ, chỉ ghi nhận. Tránh đốt tiền + spam.
 - **MAX_NEW_PER_RUN** (mặc định 5): trần số bài/run, kiểm soát chi phí OpenAI.
-- **Phạm vi nội dung (chốt 22/12/2026): chỉ Marketing + Công nghệ.** Đã bỏ hẳn Tài chính/Trading. Từ 22/12/2026 radar **tự đăng, không cần duyệt** (`AUTO_PUBLISH=1`, mặc định); trần `AUTO_MAX_PER_DAY` (mặc định 3) bài/24 giờ, Telegram chỉ báo link bài đã đăng. Đặt `AUTO_PUBLISH=0` để quay lại duyệt tay 1-chạm. Đăng WP lỗi thì tự chuyển sang duyệt tay.
+- **Phạm vi nội dung (chốt 22/12/2026): chỉ Marketing + Công nghệ.** Đã bỏ hẳn Tài chính/Trading. Từ 22/12/2026 radar **tự đăng, không cần duyệt** (`AUTO_PUBLISH=1`, mặc định); trần `AUTO_MAX_PER_DAY` (mặc định 3) bài/ngày theo giờ VN, mỗi khung `RADAR_KHUNG` (8,12,19) 1 bài: máy Mac gọi đúng khung (`tools/mac-goi-quet.sh`), lịch GitHub chỉ đăng bù khi khung đã qua hơn 60 phút mà còn thiếu bài (`lich_dang.py`), Telegram chỉ báo link bài đã đăng. Đặt `AUTO_PUBLISH=0` để quay lại duyệt tay 1-chạm. Đăng WP lỗi thì tự chuyển sang duyệt tay.
 - Chi phí thực: ~vài cent/bài (OpenAI). RSS/cron/WP/Telegram đều free.
 - Chỉ đặt `PUBLISH_STATUS=draft` nếu muốn bài vào nháp WP thay vì đăng thẳng.
 

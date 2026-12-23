@@ -10,6 +10,7 @@ import json, os, time
 from common import (ROOT, STATE_DIR, SEEN_FILE, DRAFT_DIR, MAX_NEW_PER_RUN, IMAGE_MODE, TG_CHAT,
                     feed_items, gpt_rewrite, build_content, tg_send_draft, tg, wp_publish,
                     og_image, is_good_image, load_json, save_json, article_text)
+from lich_dang import dem_hom_nay, suat_dang
 
 feeds = json.loads((ROOT / "feeds.json").read_text())
 seen = load_json(SEEN_FILE, {})            # {feed_url: [ids...]}
@@ -19,12 +20,14 @@ baseline_feeds = 0
 MAX_AGE_DAYS = float(os.environ.get("MAX_AGE_DAYS") or 3)
 MIN_TS = time.time() - MAX_AGE_DAYS * 86400
 # TỰ ĐĂNG (sếp chốt 22/12/2026: không cần duyệt). AUTO_PUBLISH=0 để quay lại duyệt tay qua Telegram.
-# Trần AUTO_MAX_PER_DAY bài/24 giờ để không đăng dồn (tốt cho SEO, tránh bị coi là spam).
+# Trần AUTO_MAX_PER_DAY bài/ngày (giờ VN), mỗi khung giờ 1 bài — xem lich_dang.py. Để không đăng dồn (tốt cho SEO, tránh bị coi là spam).
 AUTO_PUBLISH = os.environ.get("AUTO_PUBLISH", "1") != "0"
 AUTO_MAX_PER_DAY = int(os.environ.get("AUTO_MAX_PER_DAY") or 3)
 PUBLISH_STATUS = os.environ.get("PUBLISH_STATUS") or "publish"
 PUB_FILE = STATE_DIR / "published.json"
-published = [t for t in load_json(PUB_FILE, []) if t > time.time() - 86400]
+published = [t for t in load_json(PUB_FILE, []) if t > time.time() - 2 * 86400]
+NGUON = os.environ.get("RADAR_NGUON") or "tay"        # mac | github | tay
+KHUNG = [int(h) for h in (os.environ.get("RADAR_KHUNG") or "8,12,19").split(",")]
 
 for f in feeds:
     items = feed_items(f["url"])
@@ -45,8 +48,10 @@ for f in feeds:
 candidates.sort(key=lambda x: x[1]["ts"], reverse=True)
 budget = MAX_NEW_PER_RUN
 if AUTO_PUBLISH:
-    budget = min(MAX_NEW_PER_RUN, AUTO_MAX_PER_DAY - len(published))
-    print(f"📅 Tự đăng: đã đăng {len(published)}/{AUTO_MAX_PER_DAY} bài trong 24h qua")
+    now = time.time()
+    suat = suat_dang(published, now, NGUON, AUTO_MAX_PER_DAY, KHUNG)
+    budget = min(MAX_NEW_PER_RUN, suat)
+    print(f"📅 Tự đăng: hôm nay đã đăng {dem_hom_nay(published, now)}/{AUTO_MAX_PER_DAY} bài | gọi từ: {NGUON} | còn suất lúc này: {suat}")
 todo = candidates[:max(budget, 0)]
 print(f"\n➡️  Tổng tin mới: {len(candidates)} | xử lý run này: {len(todo)} | baseline feeds: {baseline_feeds}")
 

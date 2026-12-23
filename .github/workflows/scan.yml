@@ -1,8 +1,12 @@
 name: News Radar — Scan
 on:
   schedule:
-    - cron: "17 * * * *"     # phút 17 mỗi giờ (tránh đầu giờ GitHub quá tải, hay bỏ lượt).
+    - cron: "17 * * * *"     # phút 17 mỗi giờ (tránh đầu giờ GitHub quá tải, hay bỏ lượt). Chỉ đăng BÙ khi khung giờ bị lỡ.
   workflow_dispatch:
+    inputs:
+      nguon:
+        description: "Nguồn gọi: mac (đúng khung giờ) hoặc tay"
+        default: "tay"
 
 permissions:
   contents: write
@@ -16,6 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with: { ref: "${{ github.ref_name }}" }   # lấy state mới nhất, kể cả khi lượt này phải xếp hàng → không đăng trùng
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install -r requirements.txt
@@ -30,6 +35,8 @@ jobs:
           WP_USER: ${{ secrets.WP_USER }}
           WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
           AUTO_PUBLISH: ${{ vars.AUTO_PUBLISH || '1' }}
+          RADAR_NGUON: ${{ github.event_name == 'schedule' && 'github' || inputs.nguon || 'tay' }}
+          RADAR_KHUNG: ${{ vars.RADAR_KHUNG || '8,12,19' }}
           AUTO_MAX_PER_DAY: ${{ vars.AUTO_MAX_PER_DAY || '3' }}
           PUBLISH_STATUS: ${{ vars.PUBLISH_STATUS || 'publish' }}
           IMAGE_MODE: ${{ vars.IMAGE_MODE || 'ai' }}

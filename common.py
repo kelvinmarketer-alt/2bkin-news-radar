@@ -289,10 +289,11 @@ def nhap_trong_bai(art):
     faq = [x for f in art.get("faq") or [] if isinstance(f, dict) for x in (f.get("q"), f.get("a"))]
     return ghi_chu_nhap(art.get("meta_title"), art.get("meta_description"), art.get("content_html"), *faq)
 
-def mo_ta_that(alt):
-    """alt của ảnh gốc chỉ dùng khi là câu mô tả; tên file (grammr-crop, IMG_2031.jpg) → ''."""
+def mo_ta_that(alt, it_nhat=3):
+    """alt của ảnh gốc chỉ dùng khi là mô tả; tên file (grammr-crop, IMG_2031.jpg) hoặc ngắn hơn it_nhat từ → ''."""
     alt = md_strip(alt).strip()
-    return alt if len(alt.split()) >= 3 and not re.search(r"\.(jpe?g|png|webp|gif|avif)$", alt, re.I) else ""
+    ten_file = re.search(r"\.(jpe?g|png|webp|gif|avif)$", alt, re.I) or re.fullmatch(r"\S*[-_\d]\S*", alt)
+    return "" if ten_file or len(alt.split()) < it_nhat else alt
 
 # ---------- Telegram ----------
 def tg(method, payload):

@@ -16,6 +16,7 @@ assert "[CẦN SỐ THẬT: ...]" not in common.SYSTEM_TMPL
 common.SYSTEM_TMPL.format(ymyl="")
 for x in ("grammr-crop", "IMG_2031.jpg", "hero image final.png", "", None): assert mo_ta_that(x) == "", x
 assert mo_ta_that("A phone showing the app") == "A phone showing the app"
+assert mo_ta_that("Chart", 1) == "Chart" and mo_ta_that("Chart") == "" and mo_ta_that("grammr-crop", 1) == ""
 # chốt chặn cuối trong wp_publish: trả lỗi trước khi gọi mạng
 common._wp_cfg = lambda: (_ for _ in ()).throw(AssertionError("không được gọi WP"))
 c, m = common.wp_publish({"meta_title": "t", "meta_description": "m", "content_html": "<td>[CẦN SỐ THẬT: x]</td>"})

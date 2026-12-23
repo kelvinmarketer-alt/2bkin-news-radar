@@ -197,7 +197,7 @@ def lay_bai(url, anh_rss="", gioi_han=30000):
         if isinstance(x, str):
             if dai + len(x) > gioi_han: break
             chu.append(x); dai += len(x)
-        elif x.get("so", 1) > 1: chu.append(f"[[ANH_{x['so']}]] ({mo_ta_that(x['alt']) or 'không có mô tả'})")
+        elif x.get("so", 1) > 1: chu.append(f"[[ANH_{x['so']}]] ({mo_ta_that(x['alt'], 1) or 'không có mô tả'})")
     return "\n".join(chu), kq
 
 

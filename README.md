@@ -32,8 +32,8 @@ GitHub Actions không host webhook được, nên nút duyệt bắt bằng **cr
 4. Từ lần sau: tin mới sẽ tự đẩy vào Telegram để duyệt.
 
 ## Ảnh trong bài (`IMAGE_MODE`)
-- `hybrid` (mặc định): nguồn có ảnh đẹp → lấy ảnh gốc + figcaption ghi nguồn; nguồn thiếu/ảnh xấu (avatar, logo, icon...) → **gpt-image-1 tự tạo ảnh minh hoạ**.
-- `original`: chỉ dùng ảnh gốc (không AI).
+- `hybrid`: nguồn có ảnh đẹp → lấy ảnh gốc + figcaption ghi nguồn; nguồn thiếu/ảnh xấu (avatar, logo, icon...) → **gpt-image-1 tự tạo ảnh minh hoạ**.
+- `original` (**mặc định từ 23/12/2026**): lấy mọi ảnh của bài gốc, không AI.
 - `ai`: luôn dùng ảnh AI (an toàn bản quyền nhất).
 - Ảnh đều được upload lên WP media + đặt **featured image**. Ảnh AI: prompt cấm chữ/logo, tông xanh corporate.
 

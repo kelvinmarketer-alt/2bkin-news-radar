@@ -1,8 +1,8 @@
 """
-Quyết định lượt quét này được đăng mấy bài (sếp chốt 23/12/2026).
+Quyết định lượt quét này được đăng mấy bài (sếp chốt 23/12/2026; từ 25/12/2026 còn 1 bài/ngày lúc 12h).
 
 - Tối đa AUTO_MAX_PER_DAY bài mỗi NGÀY theo giờ Việt Nam (0h–24h), không phải 24h trượt.
-- Mỗi khung giờ trong RADAR_KHUNG (8,12,19) ứng với 1 bài.
+- Mỗi khung giờ trong RADAR_KHUNG (mặc định 12) ứng với 1 bài.
     mac    : máy Mac gọi đúng khung → đăng nếu tới khung mà còn thiếu bài.
     github : lịch dự phòng → chỉ đăng bù khi khung đã qua hơn BU_SAU_PHUT mà vẫn thiếu bài.
     tay    : người bấm chạy → chỉ bị chặn bởi trần ngày.

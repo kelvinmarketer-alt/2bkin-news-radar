@@ -36,8 +36,8 @@ jobs:
           WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
           AUTO_PUBLISH: ${{ vars.AUTO_PUBLISH || '1' }}
           RADAR_NGUON: ${{ github.event_name == 'schedule' && 'github' || inputs.nguon || 'tay' }}
-          RADAR_KHUNG: ${{ vars.RADAR_KHUNG || '8,12,19' }}
-          AUTO_MAX_PER_DAY: ${{ vars.AUTO_MAX_PER_DAY || '3' }}
+          RADAR_KHUNG: ${{ vars.RADAR_KHUNG || '12' }}
+          AUTO_MAX_PER_DAY: ${{ vars.AUTO_MAX_PER_DAY || '1' }}
           PUBLISH_STATUS: ${{ vars.PUBLISH_STATUS || 'publish' }}
           IMAGE_MODE: ${{ vars.IMAGE_MODE || 'original' }}
           EXTRA_IMAGES: ${{ vars.EXTRA_IMAGES || '2' }}

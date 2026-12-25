@@ -47,4 +47,13 @@ class T(unittest.TestCase):
                 self.assertLessEqual(len(ngay), 3)
                 if mac: self.assertEqual(ngay, K)
             print(f"mac={mac}: {len(pub)} bài / 20 ngày")
+    def test_mot_bai_moi_ngay(self):   # cấu hình đang chạy từ 25/12/2026: 1 bài, khung 12h
+        m = lambda pub, now, n: suat_dang(pub, now, n, 1, [12])
+        self.assertEqual(m([], t(8), "mac"), 0)
+        self.assertEqual(m([], t(12), "mac"), 1)
+        self.assertEqual(m([], t(12, 17), "github"), 0)
+        self.assertEqual(m([], t(13, 17), "github"), 1)
+        self.assertEqual(m([], t(19), "mac"), 1)
+        for gio in (8, 12):
+            for n in ("mac", "github", "tay"): self.assertEqual(m([t(gio, 2)], t(19), n), 0)
 unittest.main()

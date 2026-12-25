@@ -40,7 +40,7 @@ GitHub Actions không host webhook được, nên nút duyệt bắt bằng **cr
 ## An toàn & lưu ý
 - **Lần đầu = baseline**: không viết bài cũ, chỉ ghi nhận. Tránh đốt tiền + spam.
 - **MAX_NEW_PER_RUN** (mặc định 5): trần số bài/run, kiểm soát chi phí OpenAI.
-- **Phạm vi nội dung (chốt 22/12/2026): chỉ Marketing + Công nghệ.** Đã bỏ hẳn Tài chính/Trading. Từ 22/12/2026 radar **tự đăng, không cần duyệt** (`AUTO_PUBLISH=1`, mặc định); trần `AUTO_MAX_PER_DAY` (mặc định 3) bài/ngày theo giờ VN, mỗi khung `RADAR_KHUNG` (8,12,19) 1 bài: máy Mac gọi đúng khung (`tools/mac-goi-quet.sh`), lịch GitHub chỉ đăng bù khi khung đã qua hơn 60 phút mà còn thiếu bài (`lich_dang.py`), Telegram chỉ báo link bài đã đăng. Đặt `AUTO_PUBLISH=0` để quay lại duyệt tay 1-chạm. Đăng WP lỗi thì tự chuyển sang duyệt tay.
+- **Phạm vi nội dung (chốt 22/12/2026): chỉ Marketing + Công nghệ.** Đã bỏ hẳn Tài chính/Trading. Từ 22/12/2026 radar **tự đăng, không cần duyệt** (`AUTO_PUBLISH=1`, mặc định); trần `AUTO_MAX_PER_DAY` (mặc định 1, sếp giảm từ 3 ngày 25/12/2026) bài/ngày theo giờ VN, khung `RADAR_KHUNG` (mặc định 12h; 8h dành cho bài SEO hẹn lịch): máy Mac gọi lúc 8h, 12h, 19h (`tools/mac-goi-quet.sh`; 8h không đăng, 19h chỉ đăng nếu 12h bị lỡ), lịch GitHub chỉ đăng bù khi khung đã qua hơn 60 phút mà còn thiếu bài (`lich_dang.py`), Telegram chỉ báo link bài đã đăng. Đặt `AUTO_PUBLISH=0` để quay lại duyệt tay 1-chạm. Đăng WP lỗi thì tự chuyển sang duyệt tay.
 - Chi phí thực: ~vài cent/bài (OpenAI). RSS/cron/WP/Telegram đều free.
 - Chỉ đặt `PUBLISH_STATUS=draft` nếu muốn bài vào nháp WP thay vì đăng thẳng.
 
@@ -53,3 +53,4 @@ python radar_scan.py      # quét + đẩy Telegram
 python radar_approve.py   # bắt nút + đăng
 ```
 - **Ảnh (chốt 23/12/2026): dùng nguyên ảnh của bài gốc, không dùng ảnh AI.** `anh_goc.py` lấy mọi ảnh trong bài (tối đa 20), bỏ logo/avatar/ảnh bài liên quan, nén WebP rồi tải lên WP, đặt gần đoạn tương ứng, dưới mỗi ảnh ghi "Nguồn ảnh: tác giả / link bài gốc". Bài gốc không có ảnh → bỏ, lấy tin kế. Đổi lại ảnh AI: biến repo `IMAGE_MODE=ai`.
+- **Không bịa trải nghiệm (25/12/2026):** bài có câu kiểu "bên tôi từng gặp khách…" (`ke_chuyen_bia` trong `common.py`) thì viết lại 1 lần, vẫn còn thì bỏ tin, lấy tin khác.

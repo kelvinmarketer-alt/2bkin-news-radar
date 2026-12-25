@@ -9,7 +9,7 @@ sinh hàng trăm bài + đốt tiền OpenAI. Mỗi run xử lý tối đa MAX_N
 import json, os, time
 from common import (ROOT, STATE_DIR, SEEN_FILE, DRAFT_DIR, MAX_NEW_PER_RUN, IMAGE_MODE, TG_CHAT,
                     feed_items, gpt_rewrite, build_content, tg_send_draft, tg, wp_publish,
-                    og_image, is_good_image, load_json, save_json, article_text, strip_html, nhap_trong_bai)
+                    og_image, is_good_image, load_json, save_json, article_text, strip_html, loi_bai)
 from lich_dang import dem_hom_nay, suat_dang
 from anh_goc import lay_bai, dat_moc
 
@@ -23,12 +23,12 @@ MIN_TS = time.time() - MAX_AGE_DAYS * 86400
 # TỰ ĐĂNG (sếp chốt 22/12/2026: không cần duyệt). AUTO_PUBLISH=0 để quay lại duyệt tay qua Telegram.
 # Trần AUTO_MAX_PER_DAY bài/ngày (giờ VN), mỗi khung giờ 1 bài — xem lich_dang.py. Để không đăng dồn (tốt cho SEO, tránh bị coi là spam).
 AUTO_PUBLISH = os.environ.get("AUTO_PUBLISH", "1") != "0"
-AUTO_MAX_PER_DAY = int(os.environ.get("AUTO_MAX_PER_DAY") or 3)
+AUTO_MAX_PER_DAY = int(os.environ.get("AUTO_MAX_PER_DAY") or 1)
 PUBLISH_STATUS = os.environ.get("PUBLISH_STATUS") or "publish"
 PUB_FILE = STATE_DIR / "published.json"
 published = [t for t in load_json(PUB_FILE, []) if t > time.time() - 2 * 86400]
 NGUON = os.environ.get("RADAR_NGUON") or "tay"        # mac | github | tay
-KHUNG = [int(h) for h in (os.environ.get("RADAR_KHUNG") or "8,12,19").split(",")]
+KHUNG = [int(h) for h in (os.environ.get("RADAR_KHUNG") or "12").split(",")]
 
 for f in feeds:
     items = feed_items(f["url"])
@@ -74,13 +74,13 @@ for f, it in todo:
         body = full if len(full) > len(it["summary"]) + 300 else it["summary"]
         print(f"   📄 đưa AI: {'toàn bài' if body is full else 'chỉ tóm tắt RSS'} ({len(body)} ký tự)")
         art = gpt_rewrite(it["title"], it["link"], body, f["category"], f["flow"])
-        sot = nhap_trong_bai(art)
-        if sot:                            # bài đăng thẳng nên không được sót ghi chú nháp → viết lại 1 lần, vẫn còn thì bỏ tin
-            print("   ✍️ còn ghi chú nháp, viết lại:", sot)
-            art = gpt_rewrite(it["title"], it["link"], body, f["category"], f["flow"])
-            sot = nhap_trong_bai(art)
+        sot = loi_bai(art)
+        if sot:                            # bài đăng thẳng nên không được sót ghi chú nháp hay chuyện khách hàng bịa → viết lại 1 lần, vẫn còn thì bỏ tin
+            print("   ✍️ có câu không được đăng, viết lại:", sot)
+            art = gpt_rewrite(it["title"], it["link"], body, f["category"], f["flow"], nhac=sot)
+            sot = loi_bai(art)
         if sot:
-            print("⏭️ bỏ (viết lại vẫn còn ghi chú nháp):", it["title"][:70], "|", sot)
+            print("⏭️ bỏ (viết lại vẫn còn câu không được đăng):", it["title"][:70], "|", sot)
             seen.setdefault(f["url"], []).append(it["id"]); con += 1; continue
         if anh:
             mo_ta = art.get("anh") if isinstance(art.get("anh"), dict) else {}

@@ -5,7 +5,7 @@ from common import ke_chuyen_bia, loi_bai, SYSTEM_TMPL
 b = lambda x: {"meta_title": "a", "meta_description": "b", "content_html": f"<p>{x}</p>", "faq": []}
 for x in ("Bên tôi từng gặp nhiều case khách hàng không biết tăng ngân sách vào đâu", "Một lỗi tôi thấy rất phổ biến khi tư vấn: chỉ cộng chi phí",
           "Tôi từng triển khai cho doanh nghiệp Việt các giải pháp AI", "Tôi từng thấy nhiều doanh nghiệp chạy theo trào lưu",
-          "Tôi thường gặp các doanh nghiệp tự hào", "khách hàng của chúng tôi tăng doanh thu", "2BKIN đã triển khai cho nhiều shop",
+          "Tôi thường gặp các doanh nghiệp tự hào", "Sáu điểm tôi thường nhắc khách hàng:", "khách hàng của chúng tôi tăng doanh thu", "2BKIN đã triển khai cho nhiều shop",
           "Kinh nghiệm thực chiến của tôi cho thấy", "Bên <strong>tôi</strong> đã hỗ trợ một chuỗi nhà hàng"):
     assert ke_chuyen_bia(b(x)), x
 for x in ("Tôi cho rằng doanh nghiệp nên thận trọng", "Theo tôi, đây là lời cảnh tỉnh", "Tôi đánh giá OpenAI kiểm soát tốt hơn", "Bên tôi nhận thấy động thái này hợp lý",

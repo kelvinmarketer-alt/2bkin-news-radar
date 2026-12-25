@@ -293,7 +293,7 @@ def nhap_trong_bai(art):
 
 _AI = r"(?:bên tôi|chúng tôi|phía tôi|đội ngũ (?:của )?(?:tôi|2bkin)|2bkin|tôi)"
 _VIEC = (r"(?:gặp|thấy|triển khai|tư vấn|làm|chứng kiến|hỗ trợ|xử lý|nhận|chạy|test|thử|áp dụng|đồng hành|hợp tác|"
-         r"xây dựng|thiết kế|quản lý|giúp|nghe|tiếp xúc|trải qua)")
+         r"xây dựng|thiết kế|quản lý|giúp|nghe|tiếp xúc|trải qua|(?:nhắc|khuyên|dặn)\s+(?:các\s+)?khách)")
 KE_CHUYEN = re.compile(
     rf"\b{_AI}\s+(?:(?:cũng|đã|vẫn)\s+)*(?:từng|thường(?: xuyên)?|hay|nhiều lần)\s+(?:\w+\s+)?{_VIEC}\b"
     rf"|\b{_AI}\s+(?:(?:cũng|vẫn)\s+)*đã\s+(?:gặp|triển khai|tư vấn|chứng kiến|hỗ trợ|xử lý|đồng hành|hợp tác|giúp|áp dụng|tiếp xúc)\b"
